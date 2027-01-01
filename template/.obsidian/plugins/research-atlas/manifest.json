@@ -1,9 +1,9 @@
 {
   "id": "research-atlas",
   "name": "Research Atlas",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "minAppVersion": "1.14.0",
-  "description": "Reading lists and layered filters for the core graph. Keep native physics, hover for method and novelty, open the actual paper card.",
+  "description": "Browse papers by research route in the native graph. Filter the reading list, inspect direct links, and mark completed papers with a warm glow.",
   "author": "Shyizi3694",
   "isDesktopOnly": false
 }

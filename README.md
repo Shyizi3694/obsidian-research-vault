@@ -1,6 +1,17 @@
-# Obsidian 论文路线库
+# Research Atlas 2.1 · Obsidian 论文路线库
 
 沿研究路线找到下一篇论文，再从论文卡回到原文、译文和阅读笔记。全库共用一张论文卡和一个已读复选框，同一篇论文可以加入多个项目。示例项目 Visual Agent 包含 34 篇论文，分为视觉智能体、通用智能体、视觉语言模型三条路线。
+
+[下载 2.1.0 重建套件](https://github.com/Shyizi3694/obsidian-research-vault/archive/refs/tags/v2.1.0.zip)　·　[首次安装](#windows-首次安装)　·　[旧库升级](#旧库升级)　·　[私人备份与换机](#私人备份与换机)
+
+## 2.1 的使用变化
+
+1. 在 Index 搜索并筛选，「接着读」会指向当前排序下第一篇未读论文。用关键字或已读状态筛选后再点「关系图谱」，图谱只带入当时的结果。移除「清单选取」标签即可扩大范围。
+2. 在论文层点「找节点」，或从命令面板执行「浏览关系图谱节点」。按 ↑ ↓ 浏览，Enter 打开，Esc 退出。选择「只看直接关联」可暂时只看这篇论文和当前范围内的相邻论文。清除聚焦后恢复原范围。
+3. 勾选已读，节点外缘会亮起静态暖黄光，保留路线颜色、形状和对勾。取消勾选即可熄灭。增强对比度、强制颜色或减少透明度生效时，光晕会关闭，仍可通过 ✓ 判断状态。
+4. 半透明材质集中在图谱控件，清单正文保持实底。窄分栏自动让出原生设置区，悬停卡会按剩余空间缩短或收起。完整内容始终可从「找节点」查看。
+
+## 清单与图谱
 
 - **Index 专注清单。** 打开 `Home/Index` 在全库检索，或进入 `Projects/Visual-Agent/Index` 查看本项目清单。按作者、主题、路线、问题路径和已读状态找论文。五条问题路径及阅读问题见[使用指南](template/Home/Guide.md#五条问题路径)。
 - **Ctrl + G 打开 Obsidian 原生图谱。** 默认是「论文」，还可切换「资料」「路线」「原图」。右上角保留原生设置。「全部关系」（混合）显示 110 对不同关系。切到「接读顺序」看 58 条有方向的阅读建议，切到「方法对照」看全部 71 对方法对照。两者有 19 对重合，混合时优先显示接读。这些关系不代表论文实际引用。
@@ -38,7 +49,7 @@ $backup = Join-Path $HOME 'Research Backup'
 | [PDF++](https://github.com/RyotaUshio/obsidian-pdf-plus) | 0.40.31 | 从 Obsidian 访问库外 PDF |
 | [Breadcrumbs](https://github.com/michaelpporter/breadcrumbs) | 4.24.1 | 为接读关系推导反向链接 |
 | [Base Graph](https://github.com/AndyEveritt/obsidian-base-graph) | 0.4.0 | 为 Bases 表格提供关系图视图 |
-| [Research Atlas](template/.obsidian/plugins/research-atlas) | 2.0.0 | 论文清单、共享进度和原生图谱增强 |
+| [Research Atlas](template/.obsidian/plugins/research-atlas) | 2.1.0 | 论文清单、共享进度和原生图谱增强 |
 
 **兼容性和降级。** 需要启用 Obsidian 内置「关系图谱」。Research Atlas 使用非公开的原生图谱接口。满足最低版本要求也不能保证后续每个版本的内部接口都相同。这套研究库未安装 Extended Graph。不要与 Extended Graph 同开。检测到它或 Graph Nested Tags 时，Research Atlas 会保留清单和原生图谱，暂停图谱增强。遇到不兼容时切到「原图」，必要时关闭 Research Atlas 后重启本库。此时可直接打开 `Views/Papers.base` 管理已读状态，或从 Markdown 卡片查看论文和笔记。Base Graph 是单独的 Bases 备用视图，PDF++ 可独立使用。
 
@@ -46,16 +57,18 @@ $backup = Join-Path $HOME 'Research Backup'
 
 `--cache` 可选，仅缓存成功下载的资源，以哈希值为文件名，包含第三方程序和可能受版权保护的论文。使用 `--offline` 将禁止联网，缺少的插件需要事先准备缓存。请勿把缓存、报告、PDF 或私人 ZIP 上传到公共仓库。
 
-## 从 1.0.0 升级
+## 旧库升级
 
-请先关闭目标 Vault 并备份。下载新版配置到单独目录，在该目录执行以下两条命令。第一条仅预览，核对结果后再执行第二条。升级不需要联网、PDF 根目录或重新下载论文。
+适用于未改动的 1.0.0 和 2.0.0 模板。请先关闭目标 Vault 并备份。下载新版配置到单独目录，在该目录执行以下两条命令。第一条仅预览，核对结果后再执行第二条。升级不需要联网、PDF 根目录或重新下载论文。
 
 ```powershell
 .\Setup.cmd upgrade --vault "$vault"
 .\Setup.cmd upgrade --vault "$vault" --apply
 ```
 
-只升级与 1.0.0 原始内容匹配的首页、说明、模板和自带扩展文件。原件会先备份到 `.research/backups` 的时间目录。用户自行修改过的文件会保留并报告，扩展的三个文件只要有一个检测到自改，整组均保留。发生冲突时请从新模板中逐项合并，切勿覆盖整个 `.obsidian`。要回退时关闭目标库，将备份中对应的文件按相对路径复制回原处。
+按文件校验，兼容 Windows 换行与 UTF-8 BOM。只升级与 1.0.0 或 2.0.0 原始内容匹配的首页、说明、模板和自带扩展文件。原件会先备份到 `.research/backups` 的时间目录。用户自行修改过的文件会保留并报告，扩展的三个文件只要有一个检测到自改，整组均保留。发生冲突时请从新模板中逐项合并，切勿覆盖整个 `.obsidian`。要回退时关闭目标库，将备份中对应的文件按相对路径复制回原处。
+
+重启 Obsidian 后，在「设置 → 第三方插件」确认 Research Atlas 为 2.1.0。打开 `Home/Index`，按 Ctrl + G 检查论文层和「找节点」。
 
 常规 `setup` 仍保留已有模板。用旧私人包在空库重建时，旧模板可能随包一起恢复，完成后请再运行上述升级预览。升级不改论文卡、真实 PDF、笔记、进度、批注、后续新增的项目或其他插件。原有论文卡的 `materials` 代码块会由新版扩展显示资料按钮。
 
@@ -115,3 +128,7 @@ $new = Join-Path $backup 'vault-progress.json'
 ```
 
 导出的 JSON 只覆盖示例项目，可以由兼容的旧网页主动导入。切回原网页不会自动读取 Vault 进度。
+
+## 开发检查
+
+在仓库根目录执行 `node --check template/.obsidian/plugins/research-atlas/main.js` 和 `node tests/graph.cjs`。后者用合成节点检查项目边界、清单选取与直接关联。运行检查需要 Node.js 18 或更高版本，安装和使用文献库无需 Node.js。
