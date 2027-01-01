@@ -26,7 +26,7 @@ RELATIONS = {
     "visual": ("vlm", "主动搜索与视频记忆都依赖视觉编码，特征压缩会影响小目标的可见性。"),
     "vlm": ("agent", "图文相似度可供检索工具使用，智能体决定何时检索和怎样构造查询。"),
 }
-BASE_GRAPH = "> [!example]- 查看原生资料图\n> ![[Views/Materials.base#资料图]]"
+BASE_GRAPH = "> [!example]- 备用资料视图（Base Graph）\n> ![[Views/Materials.base#资料图]]"
 FENCE = chr(96) * 3
 MARK = re.compile(r"\n<!-- catalog:v1 ([0-9a-f]{64}) -->\n?\Z")
 READ = re.compile(r"(?m)^read:[ \t]*(true|false)[ \t]*$")
@@ -456,4 +456,3 @@ def generate(catalog, vault, pdf_root, private=None, only=None, *, dry_run=False
         _emit(vault, f"Routes/{key}.md", _route(key, selected), report, dry_run,
               keep=skip_existing, private=local)
     return report
-

@@ -10,7 +10,7 @@ import sys
 from zipfile import ZipFile, BadZipFile
 
 from assets import (ROOT, PLUGIN_LIST, Fetcher, digest, get_pdfs, install_plugins,
-                    read_json, save, serialized, target)
+                    read_json, save, serialized, sha, target)
 import cards
 import portable
 
@@ -53,6 +53,25 @@ def check_folders(args):
                 disjoint(file, folder)
     if args.action == "export" and not args.pdf_root.is_dir():
         raise FileNotFoundError(f"未找到 PDF 根目录 {args.pdf_root}")
+
+
+def check_templates():
+    """Check distribution files only. A user's customized Index is never validated here."""
+    root = ROOT / "template"
+    fence = chr(96) * 3
+    block = f"{fence}research-atlas\ndashboard\n{fence}"
+    for name in ("Home/Index.md", "Projects/Visual-Agent/Index.md", "Templates/Project.md"):
+        text = target(root, name).read_text(encoding="utf-8-sig")
+        if not text.startswith("---\n") or text.partition("\n---\n")[2].strip() != block:
+            raise ValueError(f"清单模板损坏 · {name}")
+    if not read_json(target(root, ".obsidian/core-plugins.json")).get("graph"):
+        raise ValueError("缺少内置关系图谱设置")
+    manifest = read_json(target(root, ".obsidian/plugins/research-atlas/manifest.json"))
+    if manifest.get("id") != "research-atlas":
+        raise ValueError("未找到匹配的 Research Atlas 扩展")
+    for file in ("main.js", "styles.css"):
+        if not target(root, ".obsidian/plugins/research-atlas/" + file).is_file():
+            raise ValueError(f"扩展文件缺失 · {file}")
 
 
 def copy_templates(vault, report):
@@ -121,6 +140,8 @@ def run_setup(args, catalog):
         save(args.report, serialized(report))
         dest = args.report
     print(f"\n打开仓库目录 {vault}")
+    if any(name in PREVIOUS for name in report["preserved"]):
+        print("保留了已存在的模板或扩展。若旧库来自 1.0.0，请用 upgrade --vault 预览升级。")
     print(f"插件校验 {plugins}/{len(report['plugins'])} · PDF 校验 {len(verified)}/{len(files)} · 代理 {refs}")
     print(f"中文已恢复 {translations}/{len(catalog['papers'])} · 本次新建或修复 {len(result['created'])} 项卡片、笔记、路线与代理")
     print(f"冲突 {len(report['conflicts'])} · 保留不同设置或模板 {len(report['preserved'])} · 详见 {dest}")
@@ -129,6 +150,70 @@ def run_setup(args, catalog):
     if report["conflicts"] or result["missing"] or len(verified) < len(files) or plugins < len(report["plugins"]):
         return 2
     return 0
+
+
+# SHA-256 of the stock 1.0.0 UTF-8 text, normalizing line endings.
+PREVIOUS = {
+    "Home/Index.md": "dbf962c5b10b596ca354723237c1b08f1ba2f7738dab635782cd6e5e5102ca80",
+    "Home/Guide.md": "9540ceb879a22cfa4e185953c15324a3b976f1f3e6e3db2ec2ef2dad97747e86",
+    "Home/Restore.md": "b2029b2cf57da22c37c9421f87ecd482a1343d027ec17d5a60d471d7eba36caa",
+    "Projects/Visual-Agent/Index.md": "0a23b338080104b3a22c74b5739b0492885bf55ca5b3ce8413446140180028ce",
+    "Templates/Paper.md": "b1fe31001b50c366c0da78680570ef4a8168201e19e492d8d7f1d13ca23db5d9",
+    "Templates/Guide.md": "81e89e2bf460205bc2dd155f9c27a2001648a82f4b8970f0fecd172d64eb5499",
+    "Templates/Project.md": "b7fd55f6ff9d244f48176fcc59912f9cba8c2a52e6b699e53c7e17c1c7125bf2",
+    "Templates/Route.md": "4d19be3abe51cc917a5a3907d4c356bb0f429e803b7e1faffa22fa0c121848b1",
+    ".obsidian/plugins/research-atlas/main.js": "3d7592caa7ad6bfc5fc5ade8da41896109ecbe0297e2b61c5a32527b94728950",
+    ".obsidian/plugins/research-atlas/styles.css": "7942729ede92d7b41f7afc6ddc612a06b2d5ce6e0c04da02e6f835628598c88e",
+    ".obsidian/plugins/research-atlas/manifest.json": "0f5895d39f33288bf8ab8497b4a416d5470e04571b979ea1346223265bbd9133",
+}
+
+
+def upgrade(vault, apply=False):
+    """Update only matching 1.0.0 template files. Keep the plugin as one unit."""
+    if not (target(vault, "Papers").is_dir() and target(vault, "Home/Index.md").is_file()
+            and target(vault, ".obsidian").is_dir()):
+        raise ValueError("目标未识别为科研库，请检查目录")
+    plugin = ".obsidian/plugins/research-atlas/"
+    changes, skipped = {}, []
+    for name, expected in PREVIOUS.items():
+        src, dst = target(ROOT / "template", name), target(vault, name)
+        if not dst.is_file():
+            skipped.append(name)
+            continue
+        original = dst.read_bytes()
+        present = sha(original.replace(b"\r\n", b"\n").removeprefix(b"\xef\xbb\xbf"))
+        new = src.read_bytes()
+        if present == sha(new.replace(b"\r\n", b"\n").removeprefix(b"\xef\xbb\xbf")):
+            continue
+        if present != expected:
+            skipped.append(name)
+            continue
+        changes[name] = (original, new)
+    if any(name.startswith(plugin) for name in skipped):
+        for name in list(changes):
+            if name.startswith(plugin):
+                skipped.append(name)
+                del changes[name]
+        print("扩展有缺失或本地改动，整组保留，请核对版本。")
+    for name in skipped:
+        print("保留本地差异或缺项 ·", name)
+    for name in changes:
+        print("待升级 ·", name)
+    if apply and changes:
+        stamp = portable.timestamp()
+        for name, (original, _) in changes.items():
+            save(target(vault, f".research/backups/{stamp}/{name}"), original)
+        for name, (original, newer) in changes.items():
+            dest = target(vault, name)
+            if dest.read_bytes() != original:
+                raise ValueError(f"文件在升级期间发生变化，已停止。请从 .research/backups/{stamp} 核对恢复")
+            save(dest, newer, replace=True)
+        print(f"已升级 {len(changes)} 项 · 旧文件位于 .research/backups/{stamp}")
+    elif not apply:
+        print(f"仅预览 {len(changes)} 项，添加 --apply 才会写入。")
+    else:
+        print("没有需要升级的文件。")
+    return 2 if skipped else 0
 
 
 def maintain(args, catalog):
@@ -197,6 +282,7 @@ def main(argv):
     sub = parser.add_subparsers(required=True, dest="action")
     for name, desc in (
             ("setup", "安装或补齐缺项，支持私人包恢复"),
+            ("upgrade", "安全升级 1.0.0 首页、模板和 Research Atlas"),
             ("export", "导出私人 ZIP"),
             ("repair", "预览或修复 PDF++ 本机链接"),
             ("refresh", "预览或更新公开书目"),
@@ -204,7 +290,7 @@ def main(argv):
             ("progress-import", "预览或导入旧网页备份")):
         cmd = sub.add_parser(name, help=desc)
         cmd.add_argument("--vault", required=True, type=local)
-        if not name.startswith("progress-"):
+        if name != "upgrade" and not name.startswith("progress-"):
             cmd.add_argument("--pdf-root", required=True, type=local)
         if name == "setup":
             cmd.add_argument("--private", type=local, help="仅导入自己导出的可信 ZIP")
@@ -219,12 +305,16 @@ def main(argv):
             cmd.add_argument("--include-english", action="store_true", help="归档原文与英文补充")
             cmd.add_argument("--extras", action="store_true", help="归档已有的旧版双语正文和中文补充")
             cmd.add_argument("--allow-partial", action="store_true", help="允许缺失 PDF，仅归档已有项目")
-        if name in ("repair", "refresh", "progress-import"):
+        if name in ("repair", "refresh", "progress-import", "upgrade"):
             cmd.add_argument("--apply", action="store_true", help="确认写入，默认仅预览")
         if name == "progress-import":
             cmd.add_argument("--from", dest="inputs", type=local, nargs="+", required=True)
     args = parser.parse_args(argv)
     check_folders(args)
+    if args.action in ("upgrade", "setup"):
+        check_templates()
+    if args.action == "upgrade":
+        return upgrade(args.vault, args.apply)
     catalog = read_json(ROOT / "catalog.json")
     if args.action == "setup":
         if args.report and args.report.exists():

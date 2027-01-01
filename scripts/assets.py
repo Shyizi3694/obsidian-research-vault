@@ -152,7 +152,7 @@ class Fetcher:
             interval = 3.2 if uri.hostname.endswith("arxiv.org") else 0.8
             time.sleep(max(0, self.last.get(uri.hostname, 0) + interval - time.monotonic()))
             self.last[uri.hostname] = time.monotonic()
-            req = Request(url, headers={"User-Agent": "ResearchVault/1.0"})
+            req = Request(url, headers={"User-Agent": "ResearchVault/2.0"})
             try:
                 with urlopen(req, timeout=55) as stream:
                     if urlsplit(stream.geturl()).scheme != "https":

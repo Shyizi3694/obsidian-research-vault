@@ -32,7 +32,12 @@ cssclasses: [research-paper]
 
 ## 阅读资料
 
-![[Views/Materials.base#资料图]]
+```research-atlas
+materials
+```
+
+> [!example]- 备用资料视图（Base Graph）
+> ![[Views/Materials.base#资料图]]
 
 ## 证据与局限
 

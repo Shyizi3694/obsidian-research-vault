@@ -1,9 +1,9 @@
 {
   "id": "research-atlas",
   "name": "Research Atlas",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "minAppVersion": "1.14.0",
-  "description": "Layered research maps and reading lists powered by note properties. No network or separate database.",
+  "description": "Reading lists and layered filters for the core graph. Keep native physics, hover for method and novelty, open the actual paper card.",
   "author": "Shyizi3694",
   "isDesktopOnly": false
 }

@@ -18,10 +18,11 @@ links: []
 
 ## 本路线收录
 
-![[Views/RoutePapers.base#路线论文]]
+```research-atlas
+route
+```
 
-## 跨路线关联
-
-![[Views/RoutePapers.base#路线关联]]
+> [!example]- 备用清单
+> ![[Views/RoutePapers.base#路线论文]]
 
 %% 存于 Routes。将 route_id 加入论文卡 routes。用 links 的双链列表记录交叉的路线，在正文说明交叉原因。 %%
