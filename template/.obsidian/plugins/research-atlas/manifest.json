@@ -1,0 +1,9 @@
+{
+  "id": "research-atlas",
+  "name": "Research Atlas",
+  "version": "1.0.0",
+  "minAppVersion": "1.14.0",
+  "description": "Layered research maps and reading lists powered by note properties. No network or separate database.",
+  "author": "Shyizi3694",
+  "isDesktopOnly": false
+}

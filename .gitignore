@@ -1,0 +1,19 @@
+# Keep generated libraries, media, local data and build products outside version control.
+__pycache__/
+*.py[cod]
+*.log
+*.zip
+*.pdf
+*.mp4
+*.bak
+.env*
+.research/
+.cache/
+workspace*.json
+/Private/
+/Papers/
+/References/
+/Notes/
+/Attachments/
+/.obsidian/
+

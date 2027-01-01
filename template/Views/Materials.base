@@ -1,0 +1,61 @@
+filters:
+  and:
+    - file.inFolder("Papers")
+    - note.kind == "paper"
+    - this.file.ext == "base" || file.path == this.file.path
+properties:
+  file.name:
+    displayName: 论文
+  note.pdf_zh:
+    displayName: 中文原排版
+  note.pdf_en:
+    displayName: 英文原文
+  note.supplement:
+    displayName: 补充材料
+  note.materials:
+    displayName: 全部资料
+  note.method:
+    displayName: 方法
+  note.innovation:
+    displayName: 贡献
+views:
+  - type: base-graph
+    name: 资料图
+    order:
+      - note.pdf_zh
+      - note.pdf_en
+      - note.supplement
+      - note.method
+      - note.innovation
+    depth: 1
+    direction: outgoing
+    layout: rings
+    height: 400
+    linkProperties:
+      - materials
+    otherLinks: false
+    showUnresolved: false
+    showOrphans: true
+    includeAttachments: true
+    labelProperty: note.name
+    nodeSize: 1.55
+    linkThickness: 1.25
+    linkOpacity: 0.7
+    textFade: 1.2
+    showArrows: false
+    linkDistance: 180
+    repelForce: 13
+    centerForce: 0.06
+    customGroups:
+      - name: 当前论文
+        property: note.kind
+        value: paper
+        color: '#139989'
+  - type: table
+    name: 资料清单
+    order:
+      - file.name
+      - note.pdf_zh
+      - note.pdf_en
+      - note.supplement
+      - note.materials

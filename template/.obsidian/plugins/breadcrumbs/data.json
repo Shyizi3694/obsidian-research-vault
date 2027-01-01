@@ -1,0 +1,164 @@
+{
+  "edge_fields": [
+    {
+      "label": "prev_va"
+    },
+    {
+      "label": "next_va"
+    },
+    {
+      "label": "related"
+    },
+    {
+      "label": "links"
+    },
+    {
+      "label": "materials"
+    },
+    {
+      "label": "pdf_zh"
+    },
+    {
+      "label": "pdf_en"
+    },
+    {
+      "label": "supplement"
+    }
+  ],
+  "edge_field_groups": [
+    {
+      "label": "前驱",
+      "fields": [
+        "prev_va"
+      ]
+    },
+    {
+      "label": "后续",
+      "fields": [
+        "next_va"
+      ]
+    },
+    {
+      "label": "方法对照",
+      "fields": [
+        "related"
+      ]
+    },
+    {
+      "label": "路线交叉",
+      "fields": [
+        "links"
+      ]
+    },
+    {
+      "label": "资料",
+      "fields": [
+        "materials",
+        "pdf_zh",
+        "pdf_en",
+        "supplement"
+      ]
+    }
+  ],
+  "implied_relations": {
+    "transitive": [
+      {
+        "name": "从后续反推前驱",
+        "rounds": 1,
+        "chain": [
+          {
+            "field": "next_va"
+          }
+        ],
+        "close_field": "prev_va",
+        "close_reversed": true
+      },
+      {
+        "name": "从前驱反推后续",
+        "rounds": 1,
+        "chain": [
+          {
+            "field": "prev_va"
+          }
+        ],
+        "close_field": "next_va",
+        "close_reversed": true
+      },
+      {
+        "name": "双向方法对照",
+        "rounds": 1,
+        "chain": [
+          {
+            "field": "related"
+          }
+        ],
+        "close_field": "related",
+        "close_reversed": true
+      },
+      {
+        "name": "双向路线交叉",
+        "rounds": 1,
+        "chain": [
+          {
+            "field": "links"
+          }
+        ],
+        "close_field": "links",
+        "close_reversed": true
+      }
+    ]
+  },
+  "self_is_sibling": [],
+  "exclude_folders": [
+    "Templates"
+  ],
+  "views": {
+    "page": {
+      "trail": {
+        "enabled": false
+      },
+      "prev_next": {
+        "enabled": true,
+        "field_group_labels": {
+          "prev": [
+            "前驱"
+          ],
+          "next": [
+            "后续"
+          ]
+        }
+      }
+    },
+    "side": {
+      "matrix": {
+        "field_group_labels": [
+          "前驱",
+          "后续",
+          "方法对照",
+          "路线交叉",
+          "资料"
+        ],
+        "show_attributes": []
+      },
+      "tree": {
+        "field_group_labels": [
+          "后续"
+        ],
+        "default_depth": 3,
+        "find_root": false,
+        "find_root_field_group_labels": [
+          "前驱"
+        ]
+      }
+    }
+  },
+  "commands": {
+    "rebuild_graph": {
+      "notify": false,
+      "trigger": {
+        "note_save": true,
+        "layout_change": false
+      }
+    }
+  }
+}

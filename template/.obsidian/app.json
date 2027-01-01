@@ -1,0 +1,15 @@
+{
+  "defaultViewMode": "preview",
+  "attachmentFolderPath": "Attachments",
+  "newFileLocation": "folder",
+  "newFileFolderPath": "Notes",
+  "alwaysUpdateLinks": true,
+  "newLinkFormat": "absolute",
+  "showInlineTitle": false,
+  "propertiesInDocument": "hidden",
+  "showLineNumber": false,
+  "readableLineLength": true,
+  "promptDelete": true,
+  "trashOption": "local"
+}
+

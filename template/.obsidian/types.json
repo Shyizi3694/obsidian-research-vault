@@ -1,0 +1,24 @@
+{
+  "types": {
+    "kind": "text",
+    "name": "text",
+    "read": "checkbox",
+    "number": "number",
+    "project_id": "text",
+    "next_va": "multitext",
+    "prev_va": "multitext",
+    "routes": "multitext",
+    "related": "multitext",
+    "links": "multitext",
+    "projects": "multitext",
+    "materials": "multitext",
+    "tags": "tags",
+    "aliases": "aliases",
+    "cssclasses": "multitext",
+    "pdf_en": "text",
+    "pdf_zh": "text",
+    "supplement": "text",
+    "paper_id": "text",
+    "route_id": "text"
+  }
+}

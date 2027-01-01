@@ -1,0 +1,69 @@
+filters:
+  and:
+    - file.inFolder("Routes")
+    - note.kind == "route"
+properties:
+  file.name:
+    displayName: 路线卡
+  note.name:
+    displayName: 主线
+  note.question:
+    displayName: 研究问题
+  note.links:
+    displayName: 交叉路线
+  note.description:
+    displayName: 核心思路
+  note.projects:
+    displayName: 涉及项目
+  note.method:
+    displayName: 方法
+  note.innovation:
+    displayName: 贡献
+views:
+  - type: base-graph
+    name: 路线图
+    order:
+      - note.question
+      - note.description
+      - note.method
+      - note.links
+      - note.projects
+    depth: 0
+    direction: both
+    layout: free
+    height: 350
+    linkProperties:
+      - links
+    otherLinks: false
+    showUnresolved: false
+    showOrphans: true
+    includeAttachments: false
+    labelProperty: note.name
+    nodeSize: 1.9
+    linkThickness: 1.25
+    linkOpacity: 0.7
+    textFade: 1.2
+    showArrows: false
+    linkDistance: 160
+    repelForce: 13
+    centerForce: 0.06
+    customGroups:
+      - name: 视觉智能体
+        property: note.name
+        value: 视觉智能体
+        color: '#139989'
+      - name: 通用智能体
+        property: note.name
+        value: 通用智能体
+        color: '#CC812A'
+      - name: 视觉语言模型
+        property: note.name
+        value: 视觉语言模型
+        color: '#9371D3'
+  - type: table
+    name: 路线清单
+    order:
+      - file.name
+      - note.question
+      - note.links
+      - note.projects

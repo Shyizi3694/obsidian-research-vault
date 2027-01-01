@@ -1,0 +1,253 @@
+filters:
+  and:
+    - file.inFolder("Papers")
+    - note.kind == "paper"
+    - 'this.file.ext == "base" || this.kind != "project" || note.projects.contains(this.project_id)'
+formulas:
+  paper: link(file, note.name)
+  route: if(note.routes.contains("visual"), "视觉智能体", if(note.routes.contains("agent"), "通用智能体", if(note.routes.contains("vlm"), "视觉语言模型", "其他")))
+  label: if(note.read, "✓ ", "○ ") + note.name
+  weight: if(note.read, 3, 2)
+properties:
+  file.name:
+    displayName: 论文卡
+  note.number:
+    displayName: 序号
+  note.name:
+    displayName: 论文
+  note.title:
+    displayName: 英文题名
+  note.zh:
+    displayName: 中文题名
+  note.read:
+    displayName: 已读
+  note.venue:
+    displayName: 发表
+  note.method:
+    displayName: 方法
+  note.innovation:
+    displayName: 贡献
+  note.authors:
+    displayName: 作者
+  note.projects:
+    displayName: 所属项目
+  note.routes:
+    displayName: 所有路线
+  note.next_va:
+    displayName: 建议接读
+  note.related:
+    displayName: 方法对照
+  note.pdf_zh:
+    displayName: 中文
+  note.pdf_en:
+    displayName: 英文
+  note.supplement:
+    displayName: 补充材料
+  formula.route:
+    displayName: 主线
+  formula.paper:
+    displayName: 论文
+  formula.label:
+    displayName: 阅读状态
+  formula.weight:
+    displayName: 节点大小
+  note.topic:
+    displayName: 主题
+views:
+  - type: table
+    name: 清单
+    order:
+      - note.read
+      - note.number
+      - formula.paper
+      - formula.route
+      - note.venue
+      - note.zh
+      - note.authors
+      - note.pdf_zh
+      - note.pdf_en
+      - note.next_va
+      - note.related
+    sort:
+      - property: note.number
+        direction: ASC
+    columnSize:
+      note.read: 64
+      note.number: 64
+      formula.paper: 212
+      formula.route: 138
+      note.venue: 128
+      note.zh: 346
+      note.authors: 202
+  - type: base-graph
+    name: 论文图
+    order:
+      - note.method
+      - note.innovation
+      - note.pdf_zh
+      - note.pdf_en
+      - note.venue
+      - note.authors
+      - note.projects
+      - note.read
+    depth: 1
+    direction: both
+    layout: rings
+    height: 650
+    linkProperties:
+      - next_va
+      - related
+    otherLinks: false
+    showUnresolved: false
+    showOrphans: true
+    includeAttachments: false
+    labelProperty: formula.label
+    nodeSize: 0.55
+    linkThickness: 0.7
+    linkOpacity: 0.32
+    textFade: 1.2
+    showArrows: false
+    linkDistance: 140
+    repelForce: 13
+    centerForce: 0.06
+    sizeProperty: formula.weight
+    groupBy:
+      property: formula.route
+      direction: ASC
+    groupColors:
+      formula.route:
+        视觉智能体: '#139989'
+        通用智能体: '#CC812A'
+        视觉语言模型: '#9371D3'
+  - type: base-graph
+    name: 阅读前后继
+    order:
+      - note.method
+      - note.innovation
+      - note.pdf_zh
+      - note.pdf_en
+      - note.venue
+      - note.authors
+      - note.projects
+      - note.read
+    depth: 0
+    direction: both
+    layout: layered
+    height: 650
+    linkProperties:
+      - next_va
+    otherLinks: false
+    showUnresolved: false
+    showOrphans: true
+    includeAttachments: false
+    labelProperty: formula.label
+    nodeSize: 0.55
+    linkThickness: 0.7
+    linkOpacity: 0.7
+    textFade: 1.2
+    showArrows: true
+    linkDistance: 140
+    repelForce: 13
+    centerForce: 0.06
+    layerDirection: left
+    sizeProperty: formula.weight
+    groupBy:
+      property: formula.route
+      direction: ASC
+    groupColors:
+      formula.route:
+        视觉智能体: '#139989'
+        通用智能体: '#CC812A'
+        视觉语言模型: '#9371D3'
+  - type: base-graph
+    name: 方法对照
+    order:
+      - note.method
+      - note.innovation
+      - note.pdf_zh
+      - note.pdf_en
+      - note.venue
+      - note.authors
+      - note.projects
+      - note.read
+    depth: 0
+    direction: both
+    layout: free
+    height: 650
+    linkProperties:
+      - related
+    otherLinks: false
+    showUnresolved: false
+    showOrphans: true
+    includeAttachments: false
+    labelProperty: formula.label
+    nodeSize: 0.55
+    linkThickness: 0.7
+    linkOpacity: 0.7
+    textFade: 1.2
+    showArrows: false
+    linkDistance: 140
+    repelForce: 13
+    centerForce: 0.06
+    clusterByGroup: true
+    sizeProperty: formula.weight
+    groupBy:
+      property: formula.route
+      direction: ASC
+    groupColors:
+      formula.route:
+        视觉智能体: '#139989'
+        通用智能体: '#CC812A'
+        视觉语言模型: '#9371D3'
+  - type: table
+    name: 待读
+    order:
+      - note.read
+      - note.number
+      - formula.paper
+      - formula.route
+      - note.venue
+      - note.zh
+      - note.authors
+      - note.pdf_zh
+      - note.pdf_en
+      - note.next_va
+      - note.related
+    sort:
+      - property: note.number
+        direction: ASC
+    columnSize:
+      note.read: 64
+      note.number: 64
+      formula.paper: 212
+      formula.route: 138
+      note.venue: 128
+      note.zh: 346
+      note.authors: 202
+    filters: '!note.read'
+  - type: table
+    name: 已读
+    order:
+      - note.read
+      - note.number
+      - formula.paper
+      - formula.route
+      - note.venue
+      - note.zh
+      - note.authors
+      - note.pdf_zh
+      - note.pdf_en
+      - note.next_va
+      - note.related
+    sort:
+      - property: note.number
+        direction: ASC
+    columnSize:
+      note.read: 64
+      note.number: 64
+      formula.paper: 212
+      formula.route: 138
+      note.venue: 128
+      note.zh: 346
+      note.authors: 202
+    filters: note.read == true
