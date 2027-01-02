@@ -1,9 +1,9 @@
 {
   "id": "research-atlas",
   "name": "Research Atlas",
-  "version": "2.2.0",
+  "version": "2.3.0",
   "minAppVersion": "1.14.0",
-  "description": "Explore research routes in the native graph, preview papers and open translations, originals or notes from a shared reading list.",
+  "description": "Explore research tracks on the native graph. Read English method previews and open original PDFs, translations or notes from one responsive list.",
   "author": "Shyizi3694",
   "isDesktopOnly": false
 }

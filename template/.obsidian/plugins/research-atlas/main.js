@@ -14,7 +14,7 @@ function researchModel(app) {
     if (byPath.has(file.path)) return byPath.get(file.path);
     const md = /\.md$/i.test(file.path);
     const front = md ? (cache.getFileCache(file)?.frontmatter || {}) : {};
-    const record = {...front, name:front.name || file.basename || file.path.split('/').pop(), file, path:file.path};
+    const record = atlasDisplay(front, file, byPath.size + 1);
     byPath.set(file.path,record);
     if (md) {
       if (record.kind === 'paper') papers.push(record);
@@ -165,17 +165,79 @@ function researchModel(app) {
   return {papers,routes,projects,byPath,select};
 }
 
+// The card owns identity, relationships, links, and progress. These strings are
+// a read-only projection for Atlas. Never rewrite the file or a native label.
+const atlasTracks = new Map([
+  ['visual', ['Visual Agents', 'When should an agent look closer, recall an event or respond?',
+    'Follow visual search into long video memory, anomaly detection and streaming. Check what evidence was available at decision time.']],
+  ['agent', ['General Agents', 'How can agents plan, act on feedback and reuse experience?',
+    'Compare action and observation loops, reflection, planning, tool use and long-term memory.']],
+  ['vlm', ['Vision-Language Models', 'How can visual representations support language, retrieval and reasoning?',
+    'Compare image–text alignment, query tokens and video compression. Look for tradeoffs between spatial detail, temporal context and cost.']]
+]);
+function atlasText(value) {
+  const s = Array.isArray(value) ? value.join(', ') : typeof value==='string' ? value.trim() : '';
+  return /[\p{Script=Han}\u3000-\u303f\uff00-\uffef]/u.test(s) ? '' : s;
+}
+function atlasTrackName(routes,id) {
+  return routes.find(o=>o.route_id===id)?.name || atlasTracks.get(id)?.[0] || atlasText(id) || 'Unassigned';
+}
+// A numeric YAML scalar can drop the final zeros of a modern arXiv ID.
+// Match the installer's string normalization without converting IDs to floats.
+function atlasKey(value) {
+  const raw=String(value??'').trim();
+  const match=/^(\d{4})\.(\d{1,5})(?:v\d+)?$/.exec(raw);
+  if (!match) return raw;
+  const [,date,seq]=match, month=Number(date.slice(2));
+  return date+'.'+(date>='1501' && month>=1 && month<=12 ? seq.padEnd(5,'0') : seq);
+}
+function atlasDisplay(front, file, ordinal) {
+  const base = file.basename || file.path.split('/').pop().replace(/\.md$/i,'');
+  const original = front.name || base;
+  const record = {...front,file,path:file.path};
+  const {kind,route_id:id}=front;
+  const track = kind==='route' && atlasTracks.get(id);
+  const project = kind==='project' && front.project_id==='Visual-Agent';
+  const paper = kind==='paper';
+  const local = key => atlasText(front[key+'_en']) || atlasText(front[key]);
+  const key=paper && atlasKey(front.paper_id);
+  const book = key && typeof ATLAS_PAPERS!=='undefined' &&
+    Object.prototype.hasOwnProperty.call(ATLAS_PAPERS,key) ? ATLAS_PAPERS[key] : {};
+  // Keep the original strings searchable even when the display language differs.
+  record.searchText=[base,original,front.aliases,front.title,front.zh,front.topic,front.authors,
+    front.method,front.innovation,front.summary,front.venue].filter(Boolean).join(' ');
+  const kindName = paper?'Paper':kind==='route'?'Track':kind==='project'?'Project':
+    kind==='note'||file.path.startsWith('Notes/')?'Note':'File';
+  const suffix = /^\d+$/.test(String(front.number)) ? String(front.number).padStart(2,'0') : String(ordinal);
+  record.name=atlasText(front.name_en) || track?.[0] || book.name || atlasText(original) ||
+    atlasText(front.title_en) || atlasText(front.title) || kindName+' '+suffix;
+  if (paper) {
+    for (const k of ['authors','title','venue','topic','method','innovation'])
+      record[k]=local(k)||book[k]||'';
+    const method = local('method');
+    record.summary=local('summary')||method||book.summary||record.method||'';
+    record.blurb=[record.summary,record.topic,record.title].find(s=>s && s.toLowerCase()!==record.name.toLowerCase())||'';
+  } else {
+    record.title=local('title');
+    record.question=local('question') || track?.[1] || '';
+    record.description=local('description') || track?.[2] || (project ?
+      'From active perception to long video memory, study how agents observe, retrieve evidence and respond in time.' : '');
+  }
+  return record;
+}
+
 // Native graph is the only graph surface. These Markdown blocks are reading lists.
 function installResearchList(plugin) {
   const app = plugin.app;
   const paths = [
-    ['行李遗留', [2, 17, 22, 28, 27, 34]],
-    ['移动回溯', [5, 7, 11, 15, 19, 26]],
-    ['异常提醒', [3, 21, 25, 29, 4, 23, 31, 34]],
-    ['记忆预算', [16, 14, 20, 22, 18, 30, 33]],
-    ['在线评测', [4, 23, 27, 31, 33, 34]]
+    ['Unattended Luggage', [2, 17, 22, 28, 27, 34]],
+    ['Object Movement', [5, 7, 11, 15, 19, 26]],
+    ['Anomaly Alerts', [3, 21, 25, 29, 4, 23, 31, 34]],
+    ['Memory Budget', [16, 14, 20, 22, 18, 30, 33]],
+    ['Online Evaluation', [4, 23, 27, 31, 33, 34]]
   ];
   const many = x => Array.isArray(x) ? x : x == null || x === '' ? [] : [x];
+  const countText = n => n + (n===1 ? ' paper' : ' papers');
   const pathOf = x => String(x?.path || x || '').replace(/^\[\[/,'').split(/[|#\]]/)[0];
   const md = x => pathOf(x).replace(/\.md$/, '');
   const text = p => p.name || p.file?.basename || p.title || p.path;
@@ -227,10 +289,10 @@ function installResearchList(plugin) {
     if (!link) return;
     app.workspace.openLinkText(pathOf(link), source, true);
   }
-  function graph(n, context, label = '关系图谱') {
+  function graph(n, context, label = 'Graph') {
     return button(n, 'rl-graph', 'graph', label, async () => {
       try { await plugin.openResearch(context()); }
-      catch (error) { new Notice('无法打开关系图谱，请检查核心插件是否已启用。'); }
+      catch (error) { new Notice('Enable the Graph view core plugin and try again.'); }
     }, 'network');
   }
 
@@ -257,13 +319,13 @@ function installResearchList(plugin) {
       }, 1300);
     } catch (error) {
       pending.delete(p.path);
-      new Notice('保存阅读进度失败，请检查论文卡是否可写。');
+      new Notice('Could not save progress. Check that the paper note is writable.');
     }
     changes();
   }
   function checkbox(n, p, label = false) {
     const holder = add(n, 'label', 'rl-check' + (label ? ' rl-with-label' : ''));
-    const c = widget(add(holder, 'input', 'rl-tick'), 'read:' + p.path, text(p) + ' 已读');
+    const c = widget(add(holder, 'input', 'rl-tick'), 'read:' + p.path, 'Mark ' + text(p) + ' as read');
     c.type = 'checkbox';
     c.checked = read(p);
     c.disabled = !!pending.get(p.path) && !pending.get(p.path).done;
@@ -277,7 +339,7 @@ function installResearchList(plugin) {
       c.onanimationend = () => c.classList.remove('rl-bounce');
       mark(p, c.checked);
     };
-    if (label) span(holder, '', '已读');
+    if (label) span(holder, '', 'Read');
   }
 
   let serial = 0;
@@ -325,6 +387,7 @@ function installResearchList(plugin) {
       });
       this.resize.observe(root);
       this.containerEl.classList.add('rl-root');
+      this.containerEl.lang = 'en';
       this.containerEl.classList.toggle('rl-index', this.mode !== 'materials');
       this.render();
       app.workspace.onLayoutReady(() => this.schedule());
@@ -382,7 +445,7 @@ function installResearchList(plugin) {
           const bar = box(root, 'rl-materials');
           checkbox(bar, p, true);
           graph(bar, () => ({mode:'materials', project:'', route:'', story:'', paper:p.path}),
-                '在关系图谱中查看资料');
+                'Show Materials in Graph');
         }
       } else this.dashboard();
       if (oldKey) {
@@ -402,6 +465,7 @@ function installResearchList(plugin) {
     portal(cls) {
       const doc = this.containerEl.ownerDocument;
       const el = box(doc.body, 'rl-root rl-portal ' + cls);
+      el.lang = 'en';
       el.style.fontSize = doc.defaultView.getComputedStyle(this.containerEl).fontSize;
       return el;
     }
@@ -428,6 +492,13 @@ function installResearchList(plugin) {
     }
     bindPaper(anchor,p) {
       const doc = anchor.ownerDocument;
+      // Obsidian shows aria-label as a second, competing mouse tooltip.
+      // Keep the full accessible action name via a referenced hidden label.
+      const label = span(anchor,'rl-action-name',anchor.getAttribute('aria-label'));
+      label.hidden = true;
+      label.id = this.uid + '-action-' + (++serial);
+      anchor.setAttribute('aria-labelledby',label.id);
+      anchor.removeAttribute('aria-label');
       anchor.setAttribute('aria-haspopup','dialog');
       anchor.setAttribute('aria-keyshortcuts','Space Enter');
       anchor.onclick = () => this.openPaper(anchor,p);
@@ -478,30 +549,30 @@ function installResearchList(plugin) {
       const doc = anchor.ownerDocument, win = doc.defaultView;
       doc.dispatchEvent(new win.CustomEvent('atlas-dismiss'));
       this.hidePreview();
-      const route = this.fixedRoute || this.state.route || many(p.routes)[0];
-      const routeName = this.model.routes.find(r => r.route_id === route)?.name || route;
+      const route = many(p.routes)[0];
+      const routeName = many(p.routes).map(id=>atlasTrackName(this.model.routes,id)).join(' · ') || 'Unassigned';
       const el = this.portal('rl-preview ' + tone(route));
       this.tip = {anchor, el, keyboard, width:anchor.offsetWidth};
       el.id = this.uid + '-preview';
       el.setAttribute('role',keyboard?'region':'tooltip');
-      el.setAttribute('aria-label',this.short(p) + ' 摘要');
+      el.setAttribute('aria-labelledby',el.id + '-heading');
       el.tabIndex = -1;
       anchor.classList.add('is-previewing');
       anchor.setAttribute('aria-describedby',el.id);
       const header = box(el,'rl-tip-head');
-      const tag = [routeName,p.topic].filter(Boolean).join('　/　');
+      const tag = [routeName,p.topic].filter(Boolean).join(' / ');
       if (tag) span(header,'rl-route',tag);
-      span(header,'rl-tip-status',read(p)?'✓ 已读':'待读');
-      box(el,'rl-tip-title',[p.number != null && number(p),this.short(p)].filter(Boolean).join('  '));
-      const by = [many(p.authors).join('、'),p.venue].filter(Boolean).join(' · ');
+      span(header,'rl-tip-status',read(p)?'✓ Read':'Unread');
+      box(el,'rl-tip-title',[p.number != null && number(p),this.short(p)].filter(Boolean).join('  ')).id = el.id + '-heading';
+      if (p.title && p.title!==this.short(p)) box(el,'rl-full-title',p.title);
+      const by = [many(p.authors).join(', '),p.venue].filter(Boolean).join(' · ');
       if (by) box(el,'rl-tip-author',by);
-      const fields = [['方法',p.method],['创新',p.innovation]].filter(([,v])=>v);
+      const fields = [['Method',p.method || p.summary],['Contribution',p.innovation]].filter(([,v])=>v);
       if (fields.length) {
         const summary = box(el,'rl-brief');
         for (const [name,v] of fields) { span(summary,'rl-term',name);span(summary,'',v); }
       }
-      if (p.zh) box(el,'rl-cn',p.zh);
-      if (p.title && p.title!==p.zh) box(el,'rl-en',p.title);
+      if (!p.method && !p.summary) box(el,'rl-pending','No English summary yet.');
       const previous = [], next = [], compared = [];
       for (const edge of ['reading','method']) {
         for (const {from,to} of this.model.select({edge,project:this.project,depth:1}).edges) {
@@ -512,10 +583,14 @@ function installResearchList(plugin) {
           group.push(this.short(other));
         }
       }
-      const links = [['前驱',previous],['接读',next],['对照',compared]].filter(([,v])=>v.length);
+      const links = [['Previous',previous],['Up Next',next],['Compare',compared]].filter(([,v])=>v.length);
       if (links.length) {
         const notes = box(el,'rl-relations');
-        for (const [key,items] of links) {span(notes,'rl-term',key);span(notes,'',items.join(' · '));}
+        for (const [key,items] of links) {
+          const excerpt = keyboard ? items : items.slice(0,2);
+          span(notes,'rl-term',key);
+          span(notes,'',excerpt.join(' · ') + (items.length>excerpt.length ? '  +' + (items.length-excerpt.length) : ''));
+        }
       }
       el.onpointerenter = () => { clearTimeout(this.leaveTimer); this.cancelHover(); };
       el.onpointerleave = () => this.leavePreview();
@@ -532,15 +607,28 @@ function installResearchList(plugin) {
       const tools = this.tools.getBoundingClientRect();
       const pane = this.containerEl.closest('.markdown-preview-view')?.getBoundingClientRect();
       const left = Math.max(10,(pane?.left||0)+8), right = Math.min(win.innerWidth-10,(pane?.right||win.innerWidth)-8);
-      const top = Math.max(10,(pane?.top||0)+8,tools.bottom<=bounds.top+1 ? tools.bottom+5 : 0);
+      const paneTop = Math.max(10,(pane?.top||0)+8);
+      const top = Math.max(paneTop,tools.bottom<=bounds.top+1 ? tools.bottom+5 : 0);
       const bottom = Math.min(win.innerHeight-10,(pane?.bottom||win.innerHeight)-8);
-      const gap = 7, above = bounds.top - gap - top, below = bottom - bounds.bottom - gap;
+      const gap = 7, below = bottom - bounds.bottom - gap;
+      let above = bounds.top - gap - top;
+      // First leave the search toolbar visible. When that would cut off
+      // the abstract, borrow the space above it or use the wider side.
+      const need = el.scrollHeight + 3;
+      if (!keyboard && Math.max(above,below)<need) above = bounds.top - gap - paneTop;
       const up = above > below, room = Math.max(above,below);
       let x,y;
       const roomNeeded = keyboard
-        ? Math.min(win.innerHeight-32,parseFloat(el.style.fontSize)*17)
+        ? Math.min(win.innerHeight-32,el.scrollHeight)
         : Math.min(240,parseFloat(el.style.fontSize)*8);
-      if (room >= roomNeeded && right - left >= 210) {
+      const west = this.x-left-gap, east = right-this.x-gap;
+      const beside = !keyboard && room<need && bottom-paneTop>room &&
+        Math.max(west,east)>=el.offsetWidth;
+      if (beside) {
+        el.style.maxHeight = (bottom-paneTop) + 'px';
+        x = west>east ? this.x-el.offsetWidth-gap : this.x+gap;
+        y = Math.min(bottom-el.offsetHeight,Math.max(paneTop,this.y-el.offsetHeight*.41));
+      } else if (room >= roomNeeded && right - left >= 210) {
         el.style.maxWidth = (right-left) + 'px';
         el.style.maxHeight = room + 'px';
         const aim = keyboard ? bounds.left : this.x - el.offsetWidth * .36;
@@ -594,7 +682,7 @@ function installResearchList(plugin) {
       const details = this.details = this.portal('rl-options');
       details.id = this.uid + '-more';
       details.setAttribute('role','dialog');
-      details.setAttribute('aria-label','筛选论文');
+      details.setAttribute('aria-label','Filter Papers');
       if (restoring) details.classList.add('rl-restored');
       const update = key => value => {
         this.filterKey = key;
@@ -611,23 +699,23 @@ function installResearchList(plugin) {
       const control = (key,name,items) => {
         const field = box(details,'rl-field rl-'+key);
         const label = span(field,'rl-field-name',name);
-        if (key === 'status') this.matchCount = span(label,'rl-match','共 ' + this.visible.length+' 篇');
+        if (key === 'status') this.matchCount = span(label,'rl-match',countText(this.visible.length));
         picker(field,key,name,S[key],items,update(key),key==='status');
       };
-      control('status','阅读状态',[['','全部'],['new','待读'],['read','已读']]);
+      control('status','Reading Status',[['','All'],['new','Unread'],['read','Read']]);
       if (!this.fixedProject && model.projects.length)
-        control('project','研究项目',[['','全部项目'],...model.projects.map(p => [p.project_id,text(p)])]);
+        control('project','Project',[['','All Projects'],...model.projects.map(p => [p.project_id,text(p)])]);
       if ((!this.project || this.project==='Visual-Agent') && this.group.some(p=>has(p,'projects','Visual-Agent')))
-        control('story','问题路径',[['','全部路径'],...paths.map(([l],i)=>[String(i),l])]);
-      control('sort','排序',[['',S.story?'路径顺序':'推荐顺序'],['latest','最新发表'],['oldest','最早发表'],['name','按名称']]);
+        control('story','Research Question',[['','All Questions'],...paths.map(([l],i)=>[String(i),l])]);
+      control('sort','Sort by',[['',S.story?'Question Order':'Recommended'],['latest','Newest First'],['oldest','Oldest First'],['name','Name']]);
       const footer=box(details,'rl-footer');
-      button(footer,'rl-clear','clear','重置筛选',()=>{
+      button(footer,'rl-clear','clear','Reset Filters',()=>{
         for (const k of Object.keys(S)) S[k]='';
         this.render();
         this.showStart();
         this.positionFilters();
       });
-      button(footer,'rl-done','done','完成',()=>this.closeFilters(true));
+      button(footer,'rl-done','done','Done',()=>this.closeFilters(true));
       details.onkeydown = e => {
         if (e.isComposing || e.defaultPrevented || doc.querySelector('.ax-menu')) return;
         if (e.key==='Escape') {
@@ -648,7 +736,7 @@ function installResearchList(plugin) {
     updateFilters() {
       const S = this.state;
       const n = [S.status,S.sort,S.project,S.story].filter(Boolean).length;
-      const label = '筛选' + (n ? ' · '+n : '');
+      const label = 'Filters' + (n ? ' · '+n : '');
       this.toggle.querySelector('.rl-label').textContent = label;
       this.toggle.setAttribute('aria-label',label);
     }
@@ -664,8 +752,8 @@ function installResearchList(plugin) {
       const bar = box(root, 'rl-bar');
       const heading = box(bar, 'rl-heading');
       if (routePage || this.fixedProject)
-        button(heading, 'rl-back', 'home', '研究总览', () => openDoc('Home/Index',this.source), 'chevron-left');
-      const title = routePage ? '路线论文' : this.fixedProject ? cur.name || project : '研究文献库';
+        button(heading, 'rl-back', 'home', 'Library', () => openDoc('Home/Index',this.source), 'chevron-left');
+      const title = routePage ? 'Track Papers' : this.fixedProject ? cur.name || project : 'Research Library';
       const h = box(heading, 'rl-title', title);
       h.setAttribute('role', 'heading');
       h.setAttribute('aria-level', routePage ? '2' : '1');
@@ -673,37 +761,37 @@ function installResearchList(plugin) {
       const plan = model.projects.find(p => p.project_id === project) || cur;
       const ranks = new Map(many(plan.order).map((x,i) => [md(x), i]));
       const rank = p => ranks.get(md(p.path)) ?? Infinity;
-      group.sort((a,b) => rank(a)-rank(b) || orderNo(a)-orderNo(b) || text(a).localeCompare(text(b),'zh'));
+      group.sort((a,b) => rank(a)-rank(b) || orderNo(a)-orderNo(b) || text(a).localeCompare(text(b),'en'));
       this.group = group;
       const names = new Map();
       for (const p of model.papers) names.set(text(p),(names.get(text(p)) || 0)+1);
       this.short = p => {
         const name = text(p);
         if (names.get(name) === 1) return name;
-        const who = String(many(p.authors)[0] || '').replace(/\s*(?:等|et al\.?)\s*$/i,'').trim().split(/\s+/).pop();
+        const who = String(many(p.authors)[0] || '').replace(/\s*(?:\u7b49|et al\.?)\s*$/i,'').trim().split(/\s+/).pop();
         return name + ' · ' + (who || number(p));
       };
       const done = group.filter(read).length;
       const meter = box(bar, 'rl-progress');
-      const scope = project ? '项目' : routePage ? '路线' : '全库';
-      span(meter, 'rl-caption', scope + '已读');
+      const scope = project ? 'Project' : routePage ? 'Track' : 'Library';
+      span(meter, 'rl-caption', scope + ' progress');
       span(meter, 'rl-ratio', done + ' / ' + group.length);
       const line = add(meter, 'progress', 'rl-line');
       line.max = group.length || 1;
       line.value = done;
-      line.setAttribute('aria-label',scope + '阅读进度');
-      line.setAttribute('aria-valuetext', '共 ' + group.length + ' 篇，已读 ' + done + ' 篇');
+      line.setAttribute('aria-label',scope + ' progress');
+      line.setAttribute('aria-valuetext', done + ' of ' + countText(group.length) + ' read');
       this.next = box(root, 'rl-next');
 
       const tools = this.tools = box(root,'rl-tools');
       tools.setAttribute('role','search');
-      tools.setAttribute('aria-label','筛选论文');
+      tools.setAttribute('aria-label','Filter Papers');
       const main = box(tools, 'rl-filters');
       const lookup = box(main, 'rl-lookup');
       icon(lookup,'search');
-      const input = this.search = widget(add(lookup,'input','rl-search'), 'search', '搜索论文、作者、方法、主题或编号');
+      const input = this.search = widget(add(lookup,'input','rl-search'), 'search', 'Search papers, authors, methods, topics, or numbers');
       input.type = 'search';
-      input.placeholder = '搜索论文、作者或方法';
+      input.placeholder = 'Search papers, authors, or methods';
       input.value = S.query;
       input.addEventListener('compositionstart',() => { this.composing = true; });
       input.addEventListener('compositionend',() => {
@@ -736,14 +824,14 @@ function installResearchList(plugin) {
         this.showStart();
       };
       if (!this.fixedRoute && model.routes.length)
-        picker(main, 'route', '研究路线', S.route, [['','全部路线'],...model.routes.map(p => [p.route_id,text(p)])],update('route'));
+        picker(main, 'route', 'Track', S.route, [['','All Tracks'],...model.routes.map(p => [p.route_id,text(p)])],update('route'));
       else main.classList.add('is-fixed');
-      const toggle = this.toggle = button(main,'rl-toggle','filters','筛选',
+      const toggle = this.toggle = button(main,'rl-toggle','filters','Filters',
         () => this.filtersOpen ? this.closeFilters(true) : this.openFilters(),'sliders-horizontal');
       this.updateFilters();
       toggle.setAttribute('aria-expanded','false');
       toggle.setAttribute('aria-haspopup','dialog');
-      toggle.setAttribute('aria-description', '项目、阅读状态、问题路径与排序');
+      toggle.setAttribute('aria-description', 'Filter by project, status or question, or change the sort order');
       toggle.setAttribute('aria-controls',this.uid + '-more');
       this.graphBtn = graph(main, () => {
         const opts = {mode:'papers', project, route:this.fixedRoute || S.route, story:S.story, paper:''};
@@ -755,7 +843,7 @@ function installResearchList(plugin) {
       this.count = box(root, 'rl-count');
       this.list = box(root, 'rl-list');
       this.list.setAttribute('role','list');
-      this.list.setAttribute('aria-label','论文清单');
+      this.list.setAttribute('aria-labelledby',this.uid + '-count');
       this.list.onkeydown = e => {
         if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
         const row = e.target.closest('.rl-item');
@@ -793,51 +881,50 @@ function installResearchList(plugin) {
         if (!has(p,'routes',S.route)) return false;
         if (seq && (!has(p,'projects','Visual-Agent') || !seq.includes(Number(p.number)))) return false;
         if (S.status && read(p) !== (S.status === 'read')) return false;
-        const haystack = clean([text(p),p.slug,p.authors,p.zh,p.topic,p.method,p.title,p.venue,p.paper_id,number(p)].join(' '));
+        const haystack = clean([text(p),p.slug,p.authors,p.searchText,p.topic,p.summary,p.method,p.innovation,p.title,p.venue,p.paper_id,number(p),...many(p.routes).map(id=>atlasTrackName(this.model.routes,id))].join(' '));
         return words.every(w => haystack.includes(w));
       });
       if (seq) rows.sort((a,b) => seq.indexOf(+a.number) - seq.indexOf(+b.number));
-      if (S.sort === 'name') rows.sort((a,b) => text(a).localeCompare(text(b),'zh',{numeric:true}));
+      if (S.sort === 'name') rows.sort((a,b) => text(a).localeCompare(text(b),'en',{numeric:true}));
       else if (S.sort) {
         const sign = S.sort === 'latest' ? -1 : 1;
         rows.sort((a,b) => ((year(a) || sign*Infinity) - (year(b) || sign*Infinity))*sign);
       }
       this.visible = rows;
-      if (this.matchCount && this.filtersOpen) this.matchCount.textContent = "共 "+rows.length+" 篇";
+      if (this.matchCount && this.filtersOpen) this.matchCount.textContent = countText(rows.length);
       this.graphBtn.disabled = !rows.length;
-      const scope = rows.length ? '在关系图谱中查看当前清单的 ' + rows.length + ' 篇论文' : '暂无可查看的论文';
+      const scope = rows.length ? 'Show ' + countText(rows.length) + ' in Graph' : 'No papers to show';
       this.graphBtn.setAttribute('aria-label', scope);
-      const routeNames = new Map(this.model.routes.map(r => [r.route_id,text(r)]));
-      const routeFor = p => this.fixedRoute || S.route || many(p.routes)[0];
+      const routeFor = p => many(p.routes)[0];
       const next = rows.find(p => !read(p));
       this.next.replaceChildren();
       if (next) {
         const id = routeFor(next);
-        const jump = button(this.next,'rl-continue ' + tone(id),'next','接着读 ' + number(next) + ' ' + this.short(next),
+        const jump = button(this.next,'rl-continue ' + tone(id),'next','Continue Reading ' + this.short(next),
           null,null,true);
         this.bindPaper(jump,next);
         const words = span(jump,'rl-lead');
         const label = span(words,'rl-lead-label');
-        span(label,'rl-lead-route',[selected?.[0],routeNames.get(id) || id,next.topic].filter(Boolean).join('  /  '));
-        span(words,'rl-lead-name','接着读  ' + number(next) + '  ' + this.short(next));
-        const brief = next.method || next.zh || next.title;
+        span(label,'rl-lead-route',[selected?.[0],atlasTrackName(this.model.routes,id),next.topic].filter(Boolean).join('  /  '));
+        span(words,'rl-lead-name','Continue Reading · ' + this.short(next));
+        const brief = next.blurb;
         if (brief) span(words,'rl-lead-method',brief);
         const arrow = span(jump,'rl-open');
         icon(arrow,'arrow-right');
       } else if (rows.length) {
         const complete = box(this.next,'rl-finished');
         icon(complete,'circle-check');
-        span(complete,'',rows.length === this.group.length ? '已全部读完' : '当前结果已全部读完');
+        span(complete,'',rows.length === this.group.length ? 'All papers read' : 'All matching papers read');
       }
       this.count.replaceChildren();
       const descr = box(this.count,'rl-caption');
       descr.setAttribute('role','status');
       descr.setAttribute('aria-live','polite');
       const applied = [S.project && text(this.model.projects.find(p => p.project_id === S.project)),selected?.[0],
-        S.status === 'read' ? '已读' : S.status ? '待读' : '',
-        ({latest:'最新发表',oldest:'最早发表',name:'按名称'})[S.sort]].filter(Boolean);
+        S.status === 'read' ? 'Read' : S.status ? 'Unread' : '',
+        ({latest:'Newest First',oldest:'Oldest First',name:'Name'})[S.sort]].filter(Boolean);
       const filtered = S.query.trim() || S.route || S.status || S.project || S.story;
-      span(descr, 'rl-meta', (filtered ? '筛选结果' : '论文清单') + '　' + rows.length + ' 篇');
+      span(descr, 'rl-meta', (filtered ? 'Results' : 'Papers') + '  ·  ' + rows.length).id = this.uid + '-count';
       if (applied.length) span(descr,'rl-criteria',applied.join(' · '));
       const reset = () => {
         for (const k of Object.keys(S)) S[k] = '';
@@ -846,14 +933,14 @@ function installResearchList(plugin) {
         this.showStart();
       };
       if (Object.values(S).some(Boolean))
-        button(this.count, 'rl-reset','reset','清除筛选',reset);
+        button(this.count, 'rl-reset','reset','Clear Filters',reset);
       this.list.replaceChildren();
       if (!rows.length) {
         const empty = box(this.list,'rl-empty');
         icon(empty,this.group.length ? 'search-x' : 'book-open');
-        box(empty,'rl-empty-title',this.group.length ? '没有匹配的论文' : '这里还没有论文');
-        if (this.group.length) box(empty,'','换个关键词，或清除筛选后查看完整清单。');
-        else box(empty,'',this.fixedRoute ? '在论文卡的 routes 中加入这条路线。' : '收录论文后，这里会显示阅读进度和下一篇。');
+        box(empty,'rl-empty-title',this.group.length ? 'No matching papers' : 'No papers yet');
+        if (this.group.length) box(empty,'','Try a different search or clear your filters.');
+        else box(empty,'',this.fixedRoute ? 'Add this track to the routes field in a paper note.' : 'Add a paper to start tracking your reading.');
         return;
       }
       rows.forEach((p,i) => {
@@ -862,11 +949,12 @@ function installResearchList(plugin) {
         item.setAttribute('role','listitem');
         item.dataset.index = i;
         checkbox(item,p);
-        const name = this.short(p), method = p.method || p.topic || p.zh || p.title;
-        const jump = button(item,'rl-paper','paper:'+p.path,'选择阅读版本 ' + name,null,null,true);
-        jump.setAttribute('aria-description',[method,'空格预览，Enter 选择阅读版本'].filter(Boolean).join('。'));
+        const name = this.short(p), method = p.blurb, track = atlasTrackName(this.model.routes,id);
+        const jump = button(item,'rl-paper','paper:'+p.path,'Open ' + name,null,null,true);
+        jump.setAttribute('aria-description',[track,method,'Space to preview. Enter to choose a version.'].filter(Boolean).join(' '));
         span(jump,'rl-name',name);
         if (method && name !== method) span(jump,'rl-method',method);
+        span(jump,'rl-track',track);
         this.bindPaper(jump,p);
       });
     }
@@ -915,6 +1003,7 @@ function axStart(doc,type,owner){
   doc.dispatchEvent(new win.CustomEvent('atlas-dismiss'));
   const ac=new win.AbortController();
   const layer=axChild(doc.body,type==='reader'?'dialog':'div','ax-'+type);
+  layer.lang='en';
   const state={type,owner,layer,win,
     listen(el,key,fn,capture=false){el.addEventListener(key,fn,{capture,signal:ac.signal});},
     dispose(){
@@ -963,7 +1052,7 @@ async function axProxyCheck(app,file){
   if(!(file.stat?.size>0&&file.stat.size<300)||!file.path.startsWith('References/'))return;
   const link=(await app.vault.read(file)).trim();
   if(!link.startsWith('file:///'))throw Error();
-  if(app.plugins?.enabledPlugins?.has && !app.plugins.enabledPlugins.has('pdf-plus'))return '请启用 PDF++ 后重试，或打开论文卡。';
+  if(app.plugins?.enabledPlugins?.has && !app.plugins.enabledPlugins.has('pdf-plus'))return 'Enable PDF++ and try again, or open the paper note.';
   if(typeof require==='function'&&typeof process!=='undefined'&&process.versions?.node){
     const url=new URL(link);
     if(url.hostname||url.pathname.startsWith('//'))throw Error();
@@ -981,14 +1070,14 @@ function atlasRead(plugin,p,anchor,options={}){
   const {layer,win}=state;
   const panel=axChild(layer,'div','ax-panel');
   const close=axChild(panel,'button','ax-close');
-  close.setAttribute('aria-label','取消');axIcon(close,'x');
+  close.setAttribute('aria-label','Cancel');axIcon(close,'x');
   const title=axChild(panel,'div','ax-title',p.name||p.file?.basename||p.title||p.path);
   title.id='ax-title-'+(++axSerial);layer.setAttribute('aria-labelledby',title.id);
-  if(p.zh||p.title)axChild(panel,'div','ax-sub',p.zh||p.title);
+  if(p.title && p.title!==p.name)axChild(panel,'div','ax-sub',p.title);
   const group=axChild(panel,'div','ax-languages');
   const fileButtons=[];
   let busy=false;
-  for(const [key,name,empty] of [['pdf_zh','中文译文','中文待恢复'],['pdf_en','英文原文','原文待下载']]){
+  for(const [key,name,empty] of [['pdf_zh','Chinese PDF','Chinese unavailable'],['pdf_en','Original PDF','Original unavailable']]){
     const file=axVersion(app,p,key);
     const item=axChild(group,'button','ax-version',file?name:empty);
     item.dataset.version=key;
@@ -996,7 +1085,7 @@ function atlasRead(plugin,p,anchor,options={}){
     item.onclick=()=>open(item,key,file?.path);
     fileButtons.push(item);
   }
-  const card=axChild(panel,'button','ax-card','打开论文卡');axIcon(card,'arrow-up-right');
+  const card=axChild(panel,'button','ax-card','Paper Note');axIcon(card,'arrow-up-right');
   const msg=axChild(panel,'div','ax-error');msg.setAttribute('role','status');
   const enabled=()=>[...fileButtons,card,close].filter(b=>!b.disabled);
   function cancel(){
@@ -1032,7 +1121,7 @@ function atlasRead(plugin,p,anchor,options={}){
       state.dispose();
       options.onOpen?.(dest);
     }catch{
-      msg.textContent=key?'未能打开此版本，请检查 PDF 路径后重试，或打开论文卡。':'论文卡已移动或无法打开，请返回后重试。';
+      msg.textContent=key?'Could not open this PDF. Check the link or open the paper note.':'The paper note moved or could not be opened. Go back and try again.';
       axFocus(button);
     }finally{busy=false;layer.removeAttribute('aria-busy');}
   }
@@ -1099,8 +1188,8 @@ function atlasPicker(parent,{label,value,options,change,segmented=false}){
     host.setAttribute('aria-haspopup','menu');host.setAttribute('aria-expanded','false');
     host.disabled=!total;
     sync=()=>{
-      text.textContent=options[idx]?.[1]||'暂无选项';
-      host.setAttribute('aria-label',label+'，'+text.textContent);host.title=text.textContent;
+      text.textContent=options[idx]?.[1]||'No options';
+      host.setAttribute('aria-label',label+', '+text.textContent);host.title=text.textContent;
     };
     const show=()=>{
       if(host.disabled)return;
@@ -1160,19 +1249,20 @@ function atlasPicker(parent,{label,value,options,change,segmented=false}){
 // worker, positioning, text, zoom, panning, clicks and drag handling.
 const graphDefaults = {mode:'papers',project:'',route:'',story:'',paper:'',edge:'both',depth:1,subset:null,focus:''};
 const rgMany = a => Array.isArray(a) ? a : a == null ? [] : [a];
-const rgStory = ['行李遗留','移动回溯','异常提醒','记忆预算','在线评测'];
+const rgStory = ['Unattended Luggage','Object Movement','Anomaly Alerts','Memory Budget','Online Evaluation'];
+const rgCount = (n,noun) => n+' '+noun+(n===1?'':'s');
 const rgTone = (record) => record.route_id || rgMany(record.routes)[0] ||
   (record.kind==='note' ? 'note' : record.file?.extension==='pdf' ? 'pdf' : 'other');
 const rgColors = dark => dark
-  ? {visual:'#72e4c5', agent:'#ffc578', vlm:'#c8b5ff', note:'#ffc578',pdf:'#87bdff',other:'#90bae7'}
-  : {visual:'#006b58', agent:'#874300', vlm:'#6242ac', note:'#874300',pdf:'#1c61aa',other:'#275e93'};
+  ? {visual:'#72e4c5', agent:'#ffc578', vlm:'#c8b5ff', note:'#ffc578',pdf:'#87bdff',other:'#c0c9d5'}
+  : {visual:'#006b58', agent:'#874300', vlm:'#6242ac', note:'#874300',pdf:'#1c61aa',other:'#4e5b6c'};
 function rgLabel(o) {
   if (o.kind==='paper') return (o.number==null?'':String(o.number).padStart(2,'0')+'  ')+o.name;
-  if (o.kind==='note' || o.path.startsWith('Notes/')) return /-Notes$/i.test(o.file.basename)?'阅读笔记':o.name;
+  if (o.kind==='note' || o.path.startsWith('Notes/')) return /-Notes$/i.test(o.file?.basename)?'Reading Notes':o.name;
   if (o.path.startsWith('References/')) {
-    if (/-zh(-layout)?\.pdf$/i.test(o.path))return '中文 PDF';
-    if (/-Original\.pdf$/i.test(o.path))return '英文 PDF';
-    if (/-Supplement\.pdf$/i.test(o.path))return '补充材料';
+    if (/-zh(-layout)?\.pdf$/i.test(o.path))return 'Chinese PDF';
+    if (/-Original\.pdf$/i.test(o.path))return 'Original PDF';
+    if (/-Supplement\.pdf$/i.test(o.path))return 'Supplement';
   }
   return o.name;
 }
@@ -1185,7 +1275,7 @@ function rgEl(parent,tag,cls,label) {
 function rgBtn(parent,name,action,icon) {
   const b=rgEl(parent,'button','rg-btn',icon?null:name);
   b.type='button';b.setAttribute('aria-label',name);
-  if(icon) {setIcon(b,icon);b.classList.add('rg-icon');}
+  if(icon) {setIcon(b,icon);b.classList.add('rg-icon');b.title=name;}
   b.onclick=action;return b;
 }
 class NativeResearch {
@@ -1218,6 +1308,7 @@ class NativeResearch {
     };
     this.wrap.researchWrapped=true;
     this.root=rgEl(this.host,'div','rg-native');
+    this.root.lang='en';
     this.glass=rgEl(this.root,'canvas','rg-marks');this.glass.setAttribute('aria-hidden','true');
     this.chrome=rgEl(this.root,'div','rg-chrome');
     this.legend=rgEl(this.root,'div','rg-legend rg-glass');
@@ -1340,7 +1431,7 @@ class NativeResearch {
     this.unhookClick();
     this.s.mode='raw';this.clearLabels();this.clearMarks();this.root?.remove();
     console.warn('Research Atlas: reverting to core graph.',err);
-    if(!this.failed){this.failed=true;new Notice('当前版本的图谱接口不兼容，已恢复原生关系图谱。');}
+    if(!this.failed){this.failed=true;new Notice('Graph integration unavailable. Restored the native graph.');}
   }
   refreshLabels(){
     const live=new Set(this.r.nodes);
@@ -1448,11 +1539,18 @@ class NativeResearch {
     const top=under?below:12;
     const room=Math.max(0,h-top-10);
     const maxWidth=Math.max(0,Math.min(w-26,under?w-26:width));
-    const em=parseFloat(this.win.getComputedStyle(this.root).fontSize)||13;
+    const metrics=this.win.getComputedStyle(this.root);
+    const em=parseFloat(metrics.fontSize)||13;
+    this.labelFamily=metrics.fontFamily;
     this.root.classList.toggle('rg-under',under);
     this.root.classList.toggle('rg-rail',rail);
     this.root.classList.toggle('rg-large-type',em>20);
-    this.root.classList.toggle('rg-icons',maxWidth<em*15||rail);
+    this.root.classList.toggle('rg-icons',maxWidth<em*19||rail);
+    this.root.classList.toggle('rg-hide-actions',maxWidth<em*53);
+    this.root.classList.toggle('rg-narrow',maxWidth<em*26);
+    this.root.classList.toggle('rg-strip',maxWidth<em*10);
+    this.compactSearch=maxWidth<em*10;
+    this.query.placeholder=this.searchHint();
     this.root.style.setProperty('--below',top+'px');
     this.root.style.setProperty('--auxw',maxWidth+'px');
     this.root.style.setProperty('--room',room+'px');
@@ -1462,7 +1560,9 @@ class NativeResearch {
     this.root.classList.toggle('rg-compact',compact);
     this.root.style.setProperty('--browse-top',(compact?top:top+rowH+10)+'px');
     this.root.style.setProperty('--filter-h',Math.max(80,compact?room:room-rowH-12)+'px');
-    this.root.style.setProperty('--legend-h',Math.min(h*.28,Math.max(0,room-rowH-27))+'px');
+    const legendMax=Math.min(h*.28,Math.max(0,room-rowH-27));
+    this.root.style.setProperty('--legend-h',legendMax+'px');
+    this.root.style.setProperty('--legend-w',(p&&h-legendMax-26<p.y+p.h?maxWidth:w)+'px');
     this.root.classList.toggle('rg-tight',room-rowH<190||rail||(em>20&&(w<460||h<520)));
     this.root.classList.toggle('rg-tiny',maxWidth<240||room<em*12);
     const size=[w,h,p?.x,p?.h,em].join('/');
@@ -1496,27 +1596,27 @@ class NativeResearch {
   toolbar(){
     const bar=this.chrome,s=this.s,m=this.model;bar.replaceChildren();
     const row=rgEl(bar,'div','rg-row rg-glass');
-    const modes=rgEl(row,'div','rg-tabs');modes.setAttribute('role','group');modes.setAttribute('aria-label','图谱图层');
+    const modes=rgEl(row,'div','rg-tabs');modes.setAttribute('role','group');modes.setAttribute('aria-label','Graph layers');
     const iconLabel=(parent,label,icon,cb,cn='')=>{
       const el=rgBtn(parent,label,cb,icon);
       el.classList.add('rg-with-text');if(cn)el.classList.add(cn);
       rgEl(el,'span','rg-caption',label);return el;
     };
-    for(const [key,title,icon] of [['papers','论文','files'],['materials','资料','paperclip'],['routes','路线','route'],['raw','原图','network']]){
+    for(const [key,title,icon] of [['papers','Papers','files'],['materials','Materials','paperclip'],['routes','Tracks','route'],['raw','Native','network']]){
       const b=iconLabel(modes,title,icon,()=>this.choose({mode:key}));
       b.setAttribute('aria-pressed',String(s.mode===key));
     }
     const acts=rgEl(row,'div','rg-acts');
     this.findButton=this.filterButton=null;
     if(s.mode!=='raw'){
-      this.findButton=iconLabel(acts,'找节点','search',()=>this.browseEl.hidden?this.browse():this.stopBrowse(true));
+      this.findButton=iconLabel(acts,'Find Node','search',()=>this.browseEl.hidden?this.browse():this.stopBrowse(true));
       this.findButton.setAttribute('aria-expanded',String(!this.browseEl.hidden));
-      this.filterButton=iconLabel(acts,s.mode==='materials'?'选论文':'筛选','sliders-horizontal',()=>this.showFilters(!this.expanded));
+      this.filterButton=iconLabel(acts,s.mode==='materials'?'Choose Paper':'Filters','sliders-horizontal',()=>this.showFilters(!this.expanded));
       this.filterButton.setAttribute('aria-expanded',String(!!this.expanded));
-      rgBtn(acts,'让所有节点入镜',()=>this.fit(false),'scan');
+      rgBtn(acts,'Fit to View',()=>this.fit(false),'scan');
     }
-    rgBtn(acts,'返回论文清单',()=>this.plugin.openList(s.project),'list');
-    if(s.mode==='raw'){this.live.textContent='Obsidian 原生关系图谱';this.stopBrowse(false);this.adapt();return;}
+    rgBtn(acts,'Open Index',()=>this.plugin.openList(s.project),'list');
+    if(s.mode==='raw'){this.live.textContent='Native Obsidian graph';this.stopBrowse(false);this.adapt();return;}
     const menus=this.menus=rgEl(bar,'div','rg-filters rg-glass');
     menus.hidden=!this.expanded;
     const picker=(label,key,pairs)=>{
@@ -1534,30 +1634,31 @@ class NativeResearch {
       for(const btn of el.querySelectorAll('[role=radio]'))btn.dataset.focusKey=el.dataset.focusKey;
     };
     if(s.mode==='materials'){
-      picker('所属论文','paper',m.papers.map(p=>[p.path,rgLabel(p)]));
+      picker('Paper','paper',m.papers.map(p=>[p.path,rgLabel(p)]));
     }else{
-      picker('研究项目','project',[['','全库'],...m.projects.map(p=>[p.project_id,p.name])]);
+      picker('Project','project',[['','All Projects'],...m.projects.map(p=>[p.project_id,p.name])]);
       if(s.mode==='papers'){
-        picker('论文关系','edge',[['both','全部关系'],['reading','接读顺序'],['method','方法对照']]);
-        picker('研究主线','route',[['','全部路线'],...m.routes.map(o=>[o.route_id,o.name])]);
-        if(!s.project||s.project==='Visual-Agent')picker('问题路径','story',[['','全部路径'],...rgStory.map((name,i)=>[i,name])]);
+        picker('Links','edge',[['both','All'],['reading','Reading'],['method','Comparison']]);
+        picker('Track','route',[['','All Tracks'],...m.routes.map(o=>[o.route_id,o.name])]);
+        if(!s.project||s.project==='Visual-Agent')picker('Research Question','story',[['','All Questions'],...rgStory.map((name,i)=>[i,name])]);
       }
-      if(s.project)picker('跨项目范围','depth',[[0,'仅本项目'],[1,'外部一层'],[2,'外部两层']]);
+      if(s.project)picker('Cross-Project Links','depth',[[0,'Project Only'],[1,'1 Hop'],[2,'2 Hops']]);
     }
-    rgBtn(menus,'完成',()=>{this.showFilters(false);this.filterButton?.focus();}).classList.add('rg-done');
+    rgBtn(menus,'Done',()=>{this.showFilters(false);this.filterButton?.focus();}).classList.add('rg-done');
     const chips=rgEl(bar,'div','rg-scopes');
     const chip=(t,opts)=>{
-      const b=rgBtn(chips,'清除'+t,()=>this.choose(opts),'x');
+      const b=rgBtn(chips,'Clear '+t,()=>this.choose(opts),'x');
+      if('focus' in opts)b.dataset.focusKey='clear-focus';
       b.classList.add('rg-chip');b.prepend(b.ownerDocument.createTextNode(t));
     };
-    if(s.mode==='materials')rgEl(chips,'span','rg-owner',rgLabel(m.byPath.get(s.paper)||{name:'选择论文',path:''}));
+    if(s.mode==='materials')rgEl(chips,'span','rg-owner',rgLabel(m.byPath.get(s.paper)||{name:'Choose Paper',path:''}));
     else {
-      if(s.project)chip(m.projects.find(p=>p.project_id===s.project)?.name||s.project,{project:'',subset:null});
+      if(s.project)chip(m.projects.find(p=>p.project_id===s.project)?.name||'Project',{project:'',subset:null});
       if(s.mode==='papers'){
-        if(s.focus)chip('直接关联 · '+rgLabel(m.byPath.get(s.focus)),{focus:''});
-        if(s.subset)chip('清单选取 '+s.subset.length+' 篇',{subset:null});
-        if(s.route)chip(m.routes.find(p=>p.route_id===s.route)?.name||s.route,{route:''});
-        if(s.edge!=='both')chip(s.edge==='reading'?'接读顺序':'方法对照',{edge:'both'});
+        if(s.focus)chip('Neighbors · '+rgLabel(m.byPath.get(s.focus)),{focus:''});
+        if(s.subset)chip('Index · '+rgCount(s.subset.length,'paper'),{subset:null});
+        if(s.route)chip(m.routes.find(p=>p.route_id===s.route)?.name||'Track',{route:''});
+        if(s.edge!=='both')chip(s.edge==='reading'?'Reading':'Comparison',{edge:'both'});
         if(s.story!=='')chip(rgStory[+s.story],{story:''});
       }
     }
@@ -1588,12 +1689,12 @@ class NativeResearch {
     const ids=[...this.ids],count=ids.length;
     const n=ids.filter(id=>this.chosen.external.has(id)).length;
     const read=ids.filter(id=>m.byPath.get(id)?.read===true).length;
-    const msg=count?(count+(s.mode==='papers'?' 篇':' 个节点')+' · '+this.edges.length+' 条关系'):'无匹配节点，请检查筛选';
+    const msg=count?rgCount(count,s.mode==='papers'?'paper':'node')+' · '+rgCount(this.edges.length,'link'):'No matching nodes. Check filters.';
     l.replaceChildren();
     const body=rgEl(l,'div','rg-summary');rgEl(body,'strong','rg-count',msg);
     if(s.mode==='papers'){
-      rgEl(body,'span','rg-check','✓ 已读 '+read);
-      const names=new Set(ids.map(id=>rgTone(m.byPath.get(id))));
+      rgEl(body,'span','rg-check','✓ '+read+' read');
+      const names=new Set(ids.flatMap(id=>rgMany(m.byPath.get(id)?.routes)));
       const routes=rgEl(l,'div','rg-keys');
       for(const o of m.routes)if(names.has(o.route_id)){
         const b=rgBtn(routes,o.name,()=>this.choose({route:s.route===o.route_id?'':o.route_id,story:''}));
@@ -1601,15 +1702,15 @@ class NativeResearch {
         b.dataset.focusKey='route:'+o.route_id;b.dataset.tone=o.route_id;b.setAttribute('aria-pressed',String(o.route_id===s.route));
         const cnt=ids.filter(id=>rgMany(m.byPath.get(id)?.routes).includes(o.route_id)).length;
         rgEl(b,'span','rg-num',cnt);
-        b.setAttribute('aria-label',s.route===o.route_id?'恢复全部路线':'聚焦'+o.name+'，'+cnt+' 篇');
+        b.setAttribute('aria-label',s.route===o.route_id?'Show All Tracks':'Focus on '+o.name+', '+rgCount(cnt,'paper'));
       }
       const rel=rgEl(l,'div','rg-rel');
-      if(s.edge!=='method')rgEl(rel,'span','','→ 接读');
-      if(s.edge!=='reading')rgEl(rel,'span','','◇ 对照');
-      if(s.story!=='')rgEl(rel,'span','rg-check','➜ 路径');
+      if(s.edge!=='method')rgEl(rel,'span','','→ Next');
+      if(s.edge!=='reading')rgEl(rel,'span','','◇ Compare');
+      if(s.story!=='')rgEl(rel,'span','rg-check','➜ Path');
     }
-    if(n)rgEl(l,'span','','◌ 外部 '+n);
-    const info=msg+(s.mode==='papers'?'，已读 '+read+' 篇':'');
+    if(n)rgEl(l,'span','','◌ '+n+' external');
+    const info=msg+(s.mode==='papers'?', '+read+' read':'');
     if(info!==this.live.textContent)this.live.textContent=info;
     if(prev)this.restoreKey(prev);
     if(!this.browseEl.hidden)this.searchNodes(true);
@@ -1617,28 +1718,28 @@ class NativeResearch {
   startNavigator(){
     this.live=rgEl(this.root,'span','rg-sr');this.live.setAttribute('role','status');
     const box=this.browseEl=rgEl(this.root,'section','rg-browse');
-    box.hidden=true;box.setAttribute('aria-label','按名称或编号浏览可见节点');
+    box.hidden=true;box.setAttribute('aria-label','Browse visible nodes by name or number');
     const bar=rgEl(box,'div','rg-searchbar');
     const field=this.query=rgEl(bar,'input','rg-query');
     field.type='search';field.autocomplete='off';field.spellcheck=false;
-    field.placeholder='找论文、作者或编号';field.setAttribute('aria-label','搜索当前图层的节点');
-    rgBtn(bar,'关闭节点浏览',()=>this.stopBrowse(true),'x');
+    field.placeholder='Paper, author, or number';field.setAttribute('aria-label','Find a node in this layer');
+    rgBtn(bar,'Close Find Node',()=>this.stopBrowse(true),'x');
     const ctrl=rgEl(box,'div','rg-steppers');
     this.navState=rgEl(ctrl,'span','rg-navcount');
-    this.prevButton=rgBtn(ctrl,'上一个节点',()=>this.stepNode(-1),'chevron-up');
-    this.nextButton=rgBtn(ctrl,'下一个节点',()=>this.stepNode(1),'chevron-down');
+    this.prevButton=rgBtn(ctrl,'Previous Node',()=>this.stepNode(-1),'chevron-up');
+    this.nextButton=rgBtn(ctrl,'Next Node',()=>this.stepNode(1),'chevron-down');
     this.detail=rgEl(box,'div','rg-detail');
     this.detail.tabIndex=0;this.detail.setAttribute('role','region');
-    this.detail.setAttribute('aria-label','节点详情与关联论文');this.detail.setAttribute('aria-live','polite');this.detail.setAttribute('aria-atomic','true');
+    this.detail.setAttribute('aria-label','Details and related papers');this.detail.setAttribute('aria-live','polite');this.detail.setAttribute('aria-atomic','true');
     const bottom=rgEl(box,'div','rg-bottom');
-    this.openButton=rgBtn(bottom,'打开节点',()=>this.openNode());
+    this.openButton=rgBtn(bottom,'Open',()=>this.openNode());
     this.openButton.classList.add('rg-open');
-    this.focusBtn=rgBtn(bottom,'只看直接关联',()=>{
+    this.focusBtn=rgBtn(bottom,'Show Neighbors',()=>{
       const id=this.pinned;if(!id)return;
       this.choose({focus:this.s.focus===id?'':id});
-      (this.root.querySelector('.rg-chip[aria-label^="清除直接关联"]')||this.findButton)?.focus({preventScroll:true});
+      (this.root.querySelector('.rg-chip[data-focus-key="clear-focus"]')||this.findButton)?.focus({preventScroll:true});
     });
-    rgEl(bottom,'span','','↑ ↓ 浏览　Enter 打开');
+    rgEl(bottom,'span','','↑ ↓ Browse · Enter Open');
     field.oninput=()=>this.searchNodes(false);
     field.onkeydown=e=>{
       if(e.isComposing||!['ArrowUp','ArrowDown','Enter'].includes(e.key))return;
@@ -1654,11 +1755,14 @@ class NativeResearch {
       }else if(e.target.closest('input,select,button')&&!e.ctrlKey&&!e.metaKey)e.stopPropagation();
     });
   }
+  searchHint(){
+    return this.compactSearch?'Find':this.s.mode==='papers'?'Paper, author, or number':'Find a node';
+  }
   browse(){
     if(!this.findButton||!this.ids)return;
     if(this.expanded)this.showFilters(false);
-    this.findButton.setAttribute('aria-expanded','true');
-    this.query.placeholder=this.s.mode==='papers'?'找论文、作者或编号':'输入节点名称';
+    this.findButton.setAttribute('aria-expanded','true');this.hidePreview(true);
+    this.query.placeholder=this.searchHint();
     this.browseEl.hidden=false;this.query.value='';
     this.dismissed=this.shown?.path||null;
     this.query.focus({preventScroll:true});this.pinned=this.s.mode==='papers'?this.s.focus:null;this.searchNodes(!!this.pinned);
@@ -1673,7 +1777,8 @@ class NativeResearch {
     const q=this.query.value.trim().toLowerCase();
     const active=keep&&this.pinned;
     this.hitList=[...this.ids].map(id=>this.model.byPath.get(id)).filter(o=>
-      o&&[rgLabel(o),o.title,o.zh,o.authors,o.topic,o.file.name].join(' ').toLowerCase().includes(q));
+      o&&[rgLabel(o),o.title,o.zh,o.authors,o.topic,o.method,o.innovation,o.summary,o.venue,o.paper_id,o.file?.name,o.searchText,
+        ...rgMany(o.routes).map(id=>atlasTrackName(this.model.routes,id))].join(' ').toLowerCase().includes(q));
     const scroll=this.detail.scrollTop, panel=this.browseEl.scrollTop;
     this.cursor=Math.max(0,this.hitList.findIndex(o=>o.path===active));this.stepNode(0);
     if(active&&this.pinned===active){this.detail.scrollTop=scroll;this.browseEl.scrollTop=panel;}
@@ -1683,19 +1788,19 @@ class NativeResearch {
     this.cursor=count?(this.cursor+delta+count)%count:0;
     const o=all[this.cursor];
     this.pinned=o?.path||null;
-    this.navState.textContent=count?(this.cursor+1)+' / '+count+' 个节点':'未找到节点';
+    this.navState.textContent=count?(this.cursor+1)+' of '+count:'No matches';
     this.openButton.disabled=!count;
-    this.openButton.textContent=this.s.mode==='papers'?'选择版本':'打开节点';
+    this.openButton.textContent=this.s.mode==='papers'?'Choose Version':'Open';
     this.openButton.setAttribute('aria-label',this.openButton.textContent);
     this.focusBtn.hidden=this.s.mode!=='papers'||!count;
-    this.focusBtn.textContent=o&&o.path===this.s.focus?'退出聚焦':'只看直接关联';
+    this.focusBtn.textContent=o&&o.path===this.s.focus?'Clear Focus':'Show Neighbors';
     this.focusBtn.setAttribute('aria-label',this.focusBtn.textContent);
-    this.focusBtn.setAttribute('aria-description','仅在当前范围中显示所选论文和相邻论文');
+    this.focusBtn.setAttribute('aria-description','Show the selected paper and its direct neighbors in the current view');
     this.prevButton.disabled=this.nextButton.disabled=count<2;
     this.detail.replaceChildren();this.detail.scrollTop=0;
     this.browseEl.scrollTop=0;
     if(o)this.describe(this.detail,o,true);
-    else rgEl(this.detail,'p','','当前图层没有匹配项。请换个关键词或检查筛选。');
+    else rgEl(this.detail,'p','','No matches in this layer. Try another search or check your filters.');
     this.signature='';this.wake();
   }
   openNode(){
@@ -1738,27 +1843,27 @@ class NativeResearch {
     const paper=record.kind==='paper',route=record.kind==='route';
     const color=this.color(record);
     const cap=rgEl(box,'div','rg-cap');
-    const lines=this.model.routes.filter(o=>rgMany(record.routes).includes(o.route_id)).map(o=>o.name);
-    const kind=paper?lines.join(' · ')||'论文':route?'研究主线':record.kind==='project'?'研究项目':'单篇资料';
-    const badge=rgEl(cap,'strong','rg-tag',kind);badge.style.color=color;
-    if(paper)rgEl(cap,'span','rg-status',record.read===true?'✓ 已读':'待读');
+    const tracks=rgMany(record.routes).map(id=>atlasTrackName(this.model.routes,id)).join(' · ')||'Unassigned';
+    const kind=paper?[tracks,record.topic].filter(Boolean).join(' / '):route?'Research Track':record.kind==='project'?'Project':'Material';
+    rgEl(cap,'span','rg-tag',kind);
+    if(paper)rgEl(cap,'span','rg-status',record.read===true?'✓ Read':'Unread');
     const title=rgEl(box,'div','rg-title');
     if(paper&&record.number!=null)rgEl(title,'span','rg-no',String(record.number).padStart(2,'0'));
-    rgEl(title,'strong','rg-name',rgLabel(record).replace(paper&&record.number!=null ? /^\d+\s+/u : /$^/,''));
+    rgEl(title,'span','rg-name',paper?record.name:rgLabel(record)).style.color=color;
     if(paper){
-      const by=[rgMany(record.authors).join('、'),record.venue].filter(Boolean).join('  ·  ');
+      if(record.title&&record.title!==record.name)rgEl(box,'div','rg-fulltitle',record.title);
+      const by=[rgMany(record.authors).join(', '),record.venue].filter(Boolean).join(' · ');
       if(by)rgEl(box,'div','rg-meta',by);
-      if(record.zh&&record.zh!==record.name)rgEl(box,'div','rg-fulltitle',record.zh);
-      if(record.title&&record.title!==record.zh)rgEl(box,'div','rg-en',record.title);
     }
     const line=(what,body)=>{
       if(!body)return;
       const p=rgEl(box,'div','rg-sum');if(what)rgEl(p,'b','',what);rgEl(p,'span','',body);
     };
     if(paper){
-      if(record.method||record.topic)line('方法',record.method||record.topic);
-      else if(!record.zh&&!record.title)line('题名',record.name);
-      line('创新',record.innovation);
+      if(record.method||record.summary)line('Method',record.method||record.summary);
+      else rgEl(box,'div','rg-pending','No English summary yet.');
+      line('Contribution',record.innovation);
+      if(!full&&record.summary)rgEl(box,'div','rg-abstract',record.summary);
       const rows=[[],[],[]];
       for(const e of this.edges){
         if(e.from!==record.path&&e.to!==record.path)continue;
@@ -1770,7 +1875,7 @@ class NativeResearch {
         rows.forEach((ids,i)=>{
           if(!ids.length || (!full&&i===2&&rows[0].length+rows[1].length>0))return;
           const row=rgEl(zone,'div','rg-path');
-          rgEl(row,'span','rg-label',['前序','接读','对照'][i]);
+          rgEl(row,'span','rg-label',['Previous','Up Next','Compare'][i]);
           const options=rgEl(row,'div','rg-linked');
           for(const id of ids.slice(0,full?ids.length:2)){
             const o=this.model.byPath.get(id);
@@ -1784,10 +1889,10 @@ class NativeResearch {
         });
       }
     }else{
-      line('',record.question);line('',record.description||(!record.question?record.file.name:''));
+      for(const text of [record.question,record.description])if(text&&!/\p{Script=Han}/u.test(text))line('',text);
       if(route){
         const list=this.model.papers.filter(p=>rgMany(p.routes).includes(record.route_id)&&(!this.s.project||rgMany(p.projects).includes(this.s.project)));
-        rgEl(box,'div','rg-foot',list.filter(o=>o.read===true).length+' / '+list.length+' 已读  ·  单击打开路线');
+        rgEl(box,'div','rg-foot',list.filter(o=>o.read===true).length+' / '+list.length+' read · Open track');
       }
     }
   }
@@ -1826,28 +1931,43 @@ class NativeResearch {
     this.tipX=x;this.tipY=y;
     if(this.shown!==record||this.tipSize!==this.viewSize){
       this.tipSize=this.viewSize;
-      box.classList.remove('rg-short','rg-hint');
-      box.style.maxWidth='';
       box.replaceChildren();this.describe(box,record);
-      rgEl(box,'div','rg-more','在「找节点」中查看详情');
+      rgEl(box,'div','rg-more','Details in Find Node');
       this.shown=record;box.hidden=false;
       if(!this.reduced()&&!this.solid.matches&&!this.host.ownerDocument.body.classList.contains('atlas-simple'))
         box.animate?.([{opacity:.42,transform:'translateY(5px) scale(.97)'},{opacity:1,transform:'none'}],{duration:180,easing:'ease-out'});
     }
     const panel=this.panel();
     const leftRoom=panel?panel.x-22:w-16;
-    if(leftRoom>=230)box.style.maxWidth=leftRoom+'px';
+    box.classList.remove('rg-short','rg-hint','rg-sliver','rg-brief');
+    box.style.maxWidth=leftRoom>=230?leftRoom+'px':'';
     let bw=box.offsetWidth,bh=box.offsetHeight;
-    const gap=Math.min(126,Math.max(54,rgLabel(record).length*4.6+12));
+    const gap=Math.min(126,Math.max(54,(this.nameWidths?.get(record.path)??rgLabel(record).length*4.6)+12));
     const candidates=[];
     const avoid=[this.box(this.chrome),this.box(this.legend),panel].filter(Boolean);
-    // Try the full abstract first, then a compact title and a keyboard hint.
-    for(let level=0;level<3;level++){
-      if(level===1&&!box.classList.contains('rg-hint'))box.classList.add('rg-short');
-      if(level===2)box.classList.add('rg-hint');
+    // Try the full abstract beside the target before reducing the detail.
+    const side=Math.floor(Math.max(x-36,(panel?.x??w)-x-36));
+    for(let level=0;level<6;level++){
+      if(level===1){
+        if(side<245||side>=bw)continue;
+        box.style.maxWidth=side+'px';
+      }
+      if(level===2){
+        box.style.maxWidth=leftRoom>=230?leftRoom+'px':'';
+        box.classList.add('rg-short');
+      }
+      if(level===3){
+        if(!box.querySelector('.rg-abstract'))continue;
+        box.classList.add('rg-brief');
+      }
+      if(level===4)box.classList.add('rg-hint');
+      if(level===5){
+        box.classList.add('rg-sliver');
+        if(leftRoom>=100)box.style.maxWidth=leftRoom+'px';
+      }
       bw=box.offsetWidth;bh=box.offsetHeight;
-      if(box.scrollHeight>box.clientHeight+1)continue;
-    for(const ax of [x+gap,x-bw-gap,14,w-bw-14,x-bw/2]){
+      if(box.scrollHeight>box.clientHeight+1||box.scrollWidth>box.clientWidth+1)continue;
+    for(const ax of [x+gap,x-bw-gap,14,w-bw-14,x-bw/2,(panel?.x??w)-bw-8]){
       for(const ay of [y-bh*.44,y-bh-34,y+55,12,(panel?.y||0)+(panel?.h||0)+9,(avoid[0]?.y||0)+(avoid[0]?.h||0)+9,h-bh-(this.legend.offsetHeight+28)]){
         const left=Math.max(8,Math.min(w-bw-8,ax)),top=Math.max(8,Math.min(h-bh-8,ay));
         const overlaps=(a,b,w0,h0)=>Math.max(0,Math.min(left+bw,a+w0)-Math.max(left,a))*Math.max(0,Math.min(top+bh,b+h0)-Math.max(top,b));
@@ -1874,12 +1994,17 @@ class NativeResearch {
     // Keep the native text object. At overview scale a number is preferable
     // to two overlapping titles. Hover or zoom restores the full label.
     if(this.s.mode!=='papers'){
+      this.nameWidths?.clear();
       if(this.shorts.size){this.shorts.clear();this.refreshLabels();this.r.changed();}
       return;
     }
     const next=new Map(),m=this.model,r=this.r;
+    this.nameWidths??=new Map();this.nameWidths.clear();
     const font=Math.min(30,Math.max(10,14*Math.sqrt(r.scale)));
-    ctx.font=font+'px sans-serif';
+    // Read the host's canvas typeface where available; otherwise use the
+    // same system family as the inspector. Never mutate a shared PIXI style.
+    const family=r.nodes?.find(n=>n.text?.style?.fontFamily)?.text.style.fontFamily;
+    ctx.font=font+'px '+(Array.isArray(family)?family.join(', '):family||this.labelFamily||'system-ui');
     const rank=id=>(id===hot?-1e5:0)+(m.byPath.get(id)?.read===true?-1e4:0)+(m.byPath.get(id)?.number||1000);
     const all=[...points.keys()].sort((a,b)=>rank(a)-rank(b));
     // Only inspect nearby titles. This also runs while the native graph moves.
@@ -1897,6 +2022,7 @@ class NativeResearch {
       const {x,y,radius}=points.get(id);
       const o=m.byPath.get(id),name=rgLabel(o);
       let hw=ctx.measureText(name).width/2+4;
+      this.nameWidths.set(id,hw);
       const mid=y+radius+font*.8;
       if(id!==hot&&id!==this.s.focus&&o.number!=null&&bins(x-hw,mid-font*.6,hw*2,font*1.2)){
         next.set(id,String(o.number).padStart(2,'0'));hw=font;
@@ -2049,21 +2175,21 @@ module.exports=class ResearchAtlas extends Plugin {
     };
     this.settingsReady=this.loadData().then(data=>{this.preferences=data||{};refreshDesign();})
       .catch(()=>{this.preferences={};});
-    this.addCommand({id:'toggle-simple',name:'切换简化外观',callback:async()=>{
+    this.addCommand({id:'toggle-simple',name:'Toggle Simplified Appearance',callback:async()=>{
       await this.settingsReady;
       this.preferences.simple=!this.preferences.simple;refreshDesign();
       try{await this.saveData(this.preferences);}
-      catch{new Notice('外观已切换，本次设置未能保存。');return;}
-      new Notice(this.preferences.simple?'已启用简化外观':'已恢复玻璃外观');
+      catch{new Notice('Appearance changed, but the preference could not be saved.');return;}
+      new Notice(this.preferences.simple?'Simplified appearance enabled.':'Glass appearance restored.');
     }});
     installResearchList(this);
     this.adapters=new Map();this.lastPaper='';
-    this.addRibbonIcon('orbit','研究文献清单',()=>this.openList(''));
-    this.addCommand({id:'open-home',name:'打开研究文献清单',callback:()=>this.openList('')});
-    for(const [mode,title] of [['papers','论文'],['materials','单篇资料'],['routes','路线'],['raw','完整原图']]){
-      this.addCommand({id:'open-native-'+mode,name:'关系图谱 · '+title,callback:()=>this.openResearch({mode,paper:this.lastPaper})});
+    this.addRibbonIcon('orbit','Research Library',()=>this.openList(''));
+    this.addCommand({id:'open-home',name:'Open Research Library',callback:()=>this.openList('')});
+    for(const [mode,title] of [['papers','Papers'],['materials','Materials'],['routes','Tracks'],['raw','Native']]){
+      this.addCommand({id:'open-native-'+mode,name:'Graph · '+title,callback:()=>this.openResearch({mode,paper:this.lastPaper})});
     }
-    this.addCommand({id:'browse-graph-nodes',name:'浏览关系图谱节点',callback:async()=>{
+    this.addCommand({id:'browse-graph-nodes',name:'Find Node',callback:async()=>{
       const ws=this.app.workspace;
       let graph=this.adapters.get(ws.activeLeaf?.view);
       if(!graph||graph.s.mode==='raw'){
@@ -2080,13 +2206,13 @@ module.exports=class ResearchAtlas extends Plugin {
       }
       for(const v of live)if(v.getViewType()==='graph'&&!this.adapters.has(v)&&v.renderer&&v.dataEngine){
         if(this.app.plugins?.enabledPlugins?.has('extended-graph') || this.app.plugins?.enabledPlugins?.has('graph-nested-tags')){
-          this.warn('有其他插件正在增强关系图谱。Research Atlas 仅显示清单，以免覆盖彼此的连线。');continue;
+          this.warn('Another plugin is managing the graph. Research Library is still available.');continue;
         }
         const a=new NativeResearch(this,v,{paper:this.lastPaper});
         try{
           if(a.mount())this.adapters.set(v,a);
-          else this.warn('图谱接口不匹配，已保留 Obsidian 原图。');
-        }catch(e){a.dispose();this.warn('无法增强此版本的图谱，已保留原图。');console.warn(e);}
+          else this.warn('This graph version is incompatible. The native graph is still available.');
+        }catch(e){a.dispose();this.warn('Research Atlas could not load this graph. The native graph is still available.');console.warn(e);}
       }
     };
     this.sync=sync;
@@ -2120,7 +2246,7 @@ module.exports=class ResearchAtlas extends Plugin {
     this.sync();
     const a=this.adapters.get(leaf.view);
     if(a)a.choose({...graphDefaults,...params});
-    else this.warn('请确认已启用核心插件「关系图谱」，当前已保留原生视图。');
+    else this.warn('Enable the Graph view core plugin and try again.');
   }
   async openList(project){
     const ws=this.app.workspace;
@@ -2136,5 +2262,349 @@ module.exports=class ResearchAtlas extends Plugin {
     clearTimeout(this.syncTimer);clearTimeout(this.redrawTimer);
     for (const a of this.adapters?.values()||[])a.dispose();
     this.adapters?.clear();
+  }
+};
+
+// Offline reading guide. Keys correspond to paper_id in catalog.json.
+const ATLAS_PAPERS = {
+  "2312.14135": {
+    "name": "V*",
+    "title": "V*: Guided Visual Search as a Core Mechanism in Multimodal LLMs",
+    "authors": "Penghao Wu and Saining Xie",
+    "venue": "CVPR 2024",
+    "topic": "Guided visual search",
+    "summary": "Searches likely image regions for small visual details.",
+    "method": "SEAL identifies the object a question depends on. V* uses scene context to rank crops, searches them recursively and saves the object and its location in visual working memory.",
+    "innovation": "The model can request a closer look when the full image lacks detail, then reason about the crop in its original context."
+  },
+  "2403.11481": {
+    "name": "VideoAgent · Fan",
+    "title": "VideoAgent: A Memory-augmented Multimodal Agent for Video Understanding",
+    "authors": "Yue Fan et al.",
+    "venue": "ECCV 2024",
+    "topic": "Structured video memory",
+    "summary": "Tracks objects across clips and queries their history with SQL.",
+    "method": "VideoAgent indexes short clips by events and records object identities across time. An LLM retrieves captions, queries the object database and rechecks relevant clips.",
+    "innovation": "Combining semantic search with object identities lets the agent locate an event and check whether the same object returns later."
+  },
+  "2412.01095": {
+    "name": "VERA",
+    "title": "VERA: Explainable Video Anomaly Detection via Verbalized Learning of Vision-Language Models",
+    "authors": "Muchao Ye et al.",
+    "venue": "CVPR 2025",
+    "topic": "Explainable anomaly detection",
+    "summary": "Learns questions that reveal and explain video anomalies.",
+    "method": "A learner scores videos with guiding questions. An optimizer revises the questions using video labels, and inference refines segment scores with scene and temporal context.",
+    "innovation": "The questions themselves adapt to the task, giving a frozen vision-language model an inspectable basis for its anomaly judgments."
+  },
+  "2501.03218": {
+    "name": "Dispider",
+    "title": "Dispider: Enabling Video LLMs with Active Real-Time Interaction via Disentangled Perception, Decision, and Reaction",
+    "authors": "Rui Qian et al.",
+    "venue": "CVPR 2025",
+    "topic": "Proactive video interaction",
+    "summary": "Decides when to speak while continuing to watch a stream.",
+    "method": "Dispider divides a stream into clips as the scene changes. A decision module checks for relevant updates and triggers a separate model to generate a response asynchronously.",
+    "innovation": "Separating response timing from answer generation lets the system keep observing during a reply and stay silent between relevant events."
+  },
+  "2210.03629": {
+    "name": "ReAct",
+    "title": "ReAct: Synergizing Reasoning and Acting in Language Models",
+    "authors": "Shunyu Yao et al.",
+    "venue": "ICLR 2023",
+    "topic": "Reasoning and action",
+    "summary": "Interleaves reasoning with actions and observations.",
+    "method": "A language model alternates between reasoning about a task, acting on an external environment and interpreting the resulting observation.",
+    "innovation": "Evidence from each action can change the plan midstream, leaving a trace of how the agent recovered from errors."
+  },
+  "2303.11366": {
+    "name": "Reflexion",
+    "title": "Reflexion: Language Agents with Verbal Reinforcement Learning",
+    "authors": "Noah Shinn et al.",
+    "venue": "NeurIPS 2023",
+    "topic": "Learning from feedback",
+    "summary": "Turns feedback from failed attempts into advice for retries.",
+    "method": "An evaluator scores an attempt. The agent reflects on the trajectory and stores a short verbal lesson in episodic memory for its next trial.",
+    "innovation": "Scores, test results and language feedback can all guide later attempts without updating model weights."
+  },
+  "2103.00020": {
+    "name": "CLIP",
+    "title": "Learning Transferable Visual Models From Natural Language Supervision",
+    "authors": "Alec Radford et al.",
+    "venue": "ICML 2021",
+    "topic": "Image–text alignment",
+    "summary": "Aligns images and text through contrastive learning.",
+    "method": "An image encoder and a text encoder learn to match paired examples in a shared embedding space. At inference, a classifier compares an image with descriptions of candidate classes.",
+    "innovation": "Writing new class descriptions lets the same model recognize categories without task-specific training examples."
+  },
+  "2301.12597": {
+    "name": "BLIP-2",
+    "title": "BLIP-2: Bootstrapping Language-Image Pre-training with Frozen Image Encoders and Large Language Models",
+    "authors": "Junnan Li et al.",
+    "venue": "ICML 2023",
+    "topic": "Vision–language pretraining",
+    "summary": "Connects frozen vision and language models with learned queries.",
+    "method": "A small Q-Former learns to extract visual features aligned with text. A second training stage teaches it to supply those features as inputs to a frozen language model.",
+    "innovation": "A compact trainable bridge lets pretrained encoders and language models work together while keeping both large networks fixed."
+  },
+  "2303.08128": {
+    "name": "ViperGPT",
+    "title": "ViperGPT: Visual Inference via Python Execution for Reasoning",
+    "authors": "Dídac Surís et al.",
+    "venue": "ICCV 2023",
+    "topic": "Programmatic visual reasoning",
+    "summary": "Writes Python programs that call visual tools to answer queries.",
+    "method": "A code model turns a visual question into Python calls to an API for vision and language tasks. The program executes the calls and combines the results using ordinary control flow.",
+    "innovation": "Each question gets its own inspectable procedure, so tools for perception can be reused in new combinations without further training."
+  },
+  "2305.10601": {
+    "name": "Tree of Thoughts",
+    "title": "Tree of Thoughts: Deliberate Problem Solving with Large Language Models",
+    "authors": "Shunyu Yao et al.",
+    "venue": "NeurIPS 2023",
+    "topic": "Search over reasoning paths",
+    "summary": "Scores competing reasoning paths before choosing an answer.",
+    "method": "A language model proposes intermediate thoughts and evaluates the resulting partial solutions. A search algorithm expands promising branches and backtracks when needed.",
+    "innovation": "Treating a coherent reasoning step as a search unit lets the model compare plans and reconsider early choices."
+  },
+  "2403.10517": {
+    "name": "VideoAgent · Wang",
+    "title": "VideoAgent: Long-form Video Understanding with Large Language Model as Agent",
+    "authors": "Xiaohan Wang et al.",
+    "venue": "ECCV 2024",
+    "topic": "Adaptive frame retrieval",
+    "summary": "Retrieves new frames to fill gaps in the current answer.",
+    "method": "An LLM reviews captions of uniformly sampled frames and identifies missing evidence. CLIP retrieves matching frames, and a vision-language model captions them for another round.",
+    "innovation": "The question and evidence so far determine which frames to inspect next and when the agent has enough information to stop."
+  },
+  "2312.02051": {
+    "name": "TimeChat",
+    "title": "TimeChat: A Time-sensitive Multimodal Large Language Model for Long Video Understanding",
+    "authors": "Shuhuai Ren et al.",
+    "venue": "CVPR 2024",
+    "topic": "Temporal grounding",
+    "summary": "Pairs frames with timestamps to locate events in long videos.",
+    "method": "A frame encoder binds images to timestamps. A sliding Q-Former turns successive video windows into a sequence whose length grows with the video.",
+    "innovation": "Explicit time cues and variable-length encoding let the model connect a description to when the event occurred."
+  },
+  "2302.04761": {
+    "name": "Toolformer",
+    "title": "Toolformer: Language Models Can Teach Themselves to Use Tools",
+    "authors": "Timo Schick et al.",
+    "venue": "NeurIPS 2023",
+    "topic": "Self-supervised tool use",
+    "summary": "Keeps API calls that improve prediction of the next words.",
+    "method": "Toolformer samples candidate API calls in ordinary text, executes them and retains calls whose results improve prediction of the following tokens. It trains on these annotated examples.",
+    "innovation": "A few demonstrations per tool can seed a training set that teaches when to use a tool, which one to call and what arguments to pass."
+  },
+  "2404.05726": {
+    "name": "MA-LMM",
+    "title": "MA-LMM: Memory-Augmented Large Multimodal Model for Long-Term Video Understanding",
+    "authors": "Bo He et al.",
+    "venue": "CVPR 2024",
+    "topic": "Long-term visual memory",
+    "summary": "Merges similar features in a running memory of past frames.",
+    "method": "MA-LMM processes one frame at a time and maintains separate banks of visual features and query representations. It merges similar adjacent features as each bank fills.",
+    "innovation": "The model can revisit earlier content while bounding memory use and the number of tokens sent to the language model."
+  },
+  "2405.19209": {
+    "name": "VideoTree",
+    "title": "VideoTree: Adaptive Tree-based Video Representation for LLM Reasoning on Long Videos",
+    "authors": "Ziyang Wang et al.",
+    "venue": "CVPR 2025",
+    "topic": "Hierarchical video search",
+    "summary": "Expands the parts of a frame tree relevant to a question.",
+    "method": "VideoTree clusters similar frames, captions representative frames and scores them against the question. It splits relevant clusters into finer groups before answering.",
+    "innovation": "The question controls how much detail each branch receives, preserving a broad overview alongside close inspection of key events."
+  },
+  "2310.08560": {
+    "name": "MemGPT",
+    "title": "MemGPT: Towards LLMs as Operating Systems",
+    "authors": "Charles Packer et al.",
+    "venue": "arXiv 2023 · v2 2024",
+    "topic": "Virtual context management",
+    "summary": "Moves information between active context and external memory.",
+    "method": "MemGPT uses function calls to edit working memory, search prior messages and retrieve archived material. It brings selected records back into the model’s context window.",
+    "innovation": "The model manages its own limited context, supporting long documents and conversations that span multiple sessions."
+  },
+  "2411.16934": {
+    "name": "ESOM",
+    "title": "Online Episodic Memory Visual Query Localization with Egocentric Streaming Object Memory",
+    "authors": "Zaira Manigrasso et al.",
+    "venue": "WACV 2026",
+    "topic": "Object memory in egocentric video",
+    "summary": "Finds where an object was last seen from stored tracks.",
+    "method": "ESOM detects and tracks objects as frames arrive. Given an image of an object, it matches stored appearances and returns the latest continuous sequence of bounding boxes.",
+    "innovation": "The online task measures whether a system can localize a previous sighting after a single pass through the video."
+  },
+  "2311.10122": {
+    "name": "Video-LLaVA",
+    "title": "Video-LLaVA: Learning United Visual Representation by Alignment Before Projection",
+    "authors": "Bin Lin et al.",
+    "venue": "EMNLP 2024",
+    "topic": "Joint image and video learning",
+    "summary": "Aligns image and video features before projecting them to text.",
+    "method": "Video-LLaVA starts with image and video encoders aligned in a shared feature space. It trains a common projector and tunes the model on mixed visual instructions.",
+    "innovation": "Early alignment allows image and video examples to improve each other’s performance through the same visual interface."
+  },
+  "2603.24558": {
+    "name": "LensWalk",
+    "title": "LensWalk: Agentic Video Understanding by Planning How You See in Videos",
+    "authors": "Keliang Li et al.",
+    "venue": "CVPR 2026",
+    "topic": "Active video observation",
+    "summary": "Plans which time spans to inspect and how densely to sample.",
+    "method": "LensWalk lets an LLM choose the time range and sampling rate for each visual tool call. It can scan broadly, inspect a brief interval or compare several moments.",
+    "innovation": "The agent can revise how it observes the source video as its understanding of the question changes."
+  },
+  "2502.12110": {
+    "name": "A-Mem",
+    "title": "A-Mem: Agentic Memory for LLM Agents",
+    "authors": "Wujiang Xu et al.",
+    "venue": "NeurIPS 2025",
+    "topic": "Self-organizing agent memory",
+    "summary": "Links new memories to older notes and updates their context.",
+    "method": "A-Mem turns experiences into notes with keywords, tags and context. It retrieves related notes, links them and revises earlier descriptions when new information warrants it.",
+    "innovation": "New observations can change how earlier memories are organized and retrieved, even after the original notes have been stored."
+  },
+  "1801.04264": {
+    "name": "UCF-Crime",
+    "title": "Real-world Anomaly Detection in Surveillance Videos",
+    "authors": "Waqas Sultani et al.",
+    "venue": "CVPR 2018",
+    "topic": "Weakly supervised anomaly detection",
+    "summary": "Ranks suspicious clips using only video-level labels.",
+    "method": "A ranking loss compares the highest-scoring segments in abnormal and normal videos. Sparsity and temporal smoothness encourage localized, coherent anomaly scores.",
+    "innovation": "The work introduces the UCF-Crime dataset and shows how to learn where an anomaly occurs without labeling each training frame."
+  },
+  "2512.02425": {
+    "name": "WorldMM",
+    "title": "WorldMM: Dynamic Multimodal Memory Agent for Long Video Reasoning",
+    "authors": "Woongyeong Yeo et al.",
+    "venue": "CVPR 2026",
+    "topic": "Multimodal video memory",
+    "summary": "Chooses among event, semantic and visual memories on demand.",
+    "method": "WorldMM stores events at several timescales, updates relationships among entities and preserves visual details. An agent searches these memories iteratively.",
+    "innovation": "Each retrieval can change the source and temporal scope of the next search, so a broad event can lead to a specific visual check."
+  },
+  "2406.11816": {
+    "name": "VideoLLM-online",
+    "title": "VideoLLM-online: Online Video Large Language Model for Streaming Video",
+    "authors": "Joya Chen et al.",
+    "venue": "CVPR 2024",
+    "topic": "Online video dialogue",
+    "summary": "Learns when to answer or stay silent as frames arrive.",
+    "method": "LIVE converts timed annotations into streaming dialogues. The model learns to signal silence at each frame that needs no reply and to generate text when a reply is due.",
+    "innovation": "The model learns to time its replies from existing video annotations and can continue a dialogue while the video is playing."
+  },
+  "2503.09516": {
+    "name": "Search-R1",
+    "title": "Search-R1: Training LLMs to Reason and Leverage Search Engines with Reinforcement Learning",
+    "authors": "Bowen Jin et al.",
+    "venue": "COLM 2025",
+    "topic": "Search with reinforcement learning",
+    "summary": "Learns when and what to search while solving a question.",
+    "method": "Search-R1 interleaves model-generated queries with live search results. Reinforcement learning rewards the final answer and masks retrieved tokens in the policy update.",
+    "innovation": "An outcome reward can teach several rounds of retrieval and reasoning without a labeled search plan for each question."
+  },
+  "2404.01014": {
+    "name": "LAVAD",
+    "title": "Harnessing Large Language Models for Training-free Video Anomaly Detection",
+    "authors": "Luca Zanella et al.",
+    "venue": "CVPR 2024",
+    "topic": "Training-free anomaly detection",
+    "summary": "Scores unusual events from sequences of frame captions.",
+    "method": "LAVAD cleans frame captions using image–text similarity. An LLM summarizes local events and scores anomalies, then cross-modal matches refine the scores.",
+    "innovation": "Text summaries bring temporal context to anomaly detection while visual comparisons help correct caption errors without retraining."
+  },
+  "2603.22918": {
+    "name": "EVA",
+    "title": "EVA: Efficient Reinforcement Learning for End-to-End Video Agent",
+    "authors": "Yaolun Zhang et al.",
+    "venue": "CVPR 2026",
+    "topic": "Learned video exploration",
+    "summary": "Learns to plan which video segments to inspect and revisit.",
+    "method": "EVA summarizes the evidence, plans a viewing action, inspects the result and reassesses what it needs. Training combines supervised examples, preference learning and reinforcement learning.",
+    "innovation": "The agent can vary the time span, frame count and resolution of each look to capture fast actions or fine details."
+  },
+  "2501.05510": {
+    "name": "OVO-Bench",
+    "title": "OVO-Bench: How Far is Your Video-LLMs from Real-World Online Video Understanding?",
+    "authors": "Yifei Li, Junbo Niu et al.",
+    "venue": "CVPR 2025",
+    "topic": "Online video evaluation",
+    "summary": "Tests recall, current understanding and delayed responses.",
+    "method": "OVO-Bench places questions at precise timestamps. Its tasks ask models to recall the past, interpret the present or wait until later frames provide enough evidence.",
+    "innovation": "Changing when a question is asked reveals whether a model can time a response using only the evidence available so far."
+  },
+  "2603.04257": {
+    "name": "Memex(RL)",
+    "title": "Memex(RL): Scaling Long-Horizon LLM Agents via Indexed Experience Memory",
+    "authors": "Zhenting Wang et al.",
+    "venue": "arXiv 2026",
+    "topic": "Indexed experience memory",
+    "summary": "Stores exact interactions behind short indexed summaries.",
+    "method": "Memex keeps summaries and stable references in working context while archiving complete interactions. MemexRL trains the agent to write and follow references within a context budget.",
+    "innovation": "The agent can recover the original evidence behind a compressed note when a later decision depends on a missing detail."
+  },
+  "2603.00550": {
+    "name": "LAS-VAD",
+    "title": "Weakly Supervised Video Anomaly Detection with Anomaly-Connected Components and Intention Reasoning",
+    "authors": "Yu Wang and Shengjie Zhao",
+    "venue": "CVPR 2026",
+    "topic": "Anomaly semantics",
+    "summary": "Groups related segments and contrasts cues to intent.",
+    "method": "LAS-VAD groups video segments into components with shared semantics. It combines intention prototypes, contrastive learning and cues such as smoke or flames to score anomalies.",
+    "innovation": "The training signal helps distinguish visually similar behaviors, such as picking up an item and stealing it, using video-level labels."
+  },
+  "2603.21957": {
+    "name": "Token Compression",
+    "title": "Unified Spatiotemporal Token Compression for Video-LLMs at Ultra-Low Retention",
+    "authors": "Junhao Du et al.",
+    "venue": "CVPR 2026",
+    "topic": "Spatiotemporal token compression",
+    "summary": "Allocates a shared token budget across space and time.",
+    "method": "The method ranks visual tokens by attention and redundancy across frames. It merges omitted tokens into clusters and compresses the result again using the text query.",
+    "innovation": "A global budget can preserve details from a brief event even when the model retains very few visual tokens."
+  },
+  "2503.12769": {
+    "name": "ViSpeak",
+    "title": "ViSpeak: Visual Instruction Feedback in Streaming Videos",
+    "authors": "Shenghao Fu et al.",
+    "venue": "ICCV 2025",
+    "topic": "Visual instructions in streams",
+    "summary": "Responds to visual cues such as a wave or a pointing gesture.",
+    "method": "ViSpeak trains a streaming model to recognize interactions initiated through visible actions. Seven tasks cover behaviors such as waking the assistant, interrupting it and referring to objects.",
+    "innovation": "The training set and benchmark test whether a visual event can itself act as an instruction and trigger a timely response."
+  },
+  "2411.17735": {
+    "name": "3D-Mem",
+    "title": "3D-Mem: 3D Scene Memory for Embodied Exploration and Reasoning",
+    "authors": "Yuncong Yang et al.",
+    "venue": "CVPR 2025",
+    "topic": "Embodied scene memory",
+    "summary": "Compares views of explored areas with unexplored frontiers.",
+    "method": "3D-Mem incrementally stores informative views of the scene and snapshots of paths into unexplored space. An agent retrieves these views to answer a question or select a destination.",
+    "innovation": "The same visual representation supports recalling spatial details and deciding where to look for missing evidence."
+  },
+  "2603.02096": {
+    "name": "FluxMem",
+    "title": "FluxMem: Adaptive Hierarchical Memory for Streaming Video Understanding",
+    "authors": "Yiweng Xie et al.",
+    "venue": "CVPR 2026",
+    "topic": "Adaptive streaming memory",
+    "summary": "Compresses repeated features across frames and within each one.",
+    "method": "FluxMem removes redundant tokens between adjacent frames, then merges repetitive regions within a frame. Both stages adjust compression using statistics of the scene.",
+    "innovation": "The system can vary the amount of memory devoted to each scene without retraining the video model or fixing one compression rate."
+  },
+  "2610.23998": {
+    "name": "ProV-Mem",
+    "title": "ProV-Mem: Proactive Memory for Streaming Video Question Answering",
+    "authors": "Bingbing Wang et al.",
+    "venue": "arXiv 2026",
+    "topic": "Proactive video question answering",
+    "summary": "Times model calls and filters repeated replies in a stream.",
+    "method": "ProV-Mem uses temporal memory to trigger a frozen model, instructional memory to guide its answer and episodic memory to suppress near-duplicate replies.",
+    "innovation": "The system can check an event without repeating an earlier reply. Its evaluation metric penalizes frequent, redundant or lengthy output."
   }
 };

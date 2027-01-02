@@ -9,15 +9,16 @@
 .research-paper .BC-prev-next-view { max-height: 5.9em; overflow-y: auto; scrollbar-width: thin; font-size: .85em; }
 
 .rl-root {
-  --rl-bg:#fff; --rl-fg:#20242c; --rl-dim:#505967;
+  --rl-bg:#fff; --rl-fg:#1e2834; --rl-dim:#4e5b6c; --rl-quiet:#5f6977;
   --rl-teal:#006b58; --rl-amber:#874300; --rl-violet:#6242ac;
   --rl-tint:var(--rl-teal); --rl-edge:#dce2e6; --rl-fill:#f3f5f7;
-  --rl-glass:rgba(255,255,255,.94); --rl-glint:rgba(255,255,255,.98);
-  --rl-rim:rgba(33,49,69,.12); --rl-shadow:rgba(34,47,65,.1);
-  --rl-field:rgba(255,255,255,.76); --rl-frost:rgba(237,247,245,.83);
+  --rl-glass:#f7fbfbd1; --rl-glint:#fff;
+  --rl-lens:linear-gradient(150deg,#ffffffd4,#ffffff40 28%,#c5e1e84d 61%,#ffffffab);
+  --rl-rim:#6580974d; --rl-shadow:#233d5829;
+  --rl-field:rgba(255,255,255,.76);
   --rl-highlight:#d8eee8; --rl-row:#f3f8f7; --rl-outline:#727f7e;
   color:var(--rl-fg); background:var(--rl-bg);
-  font-family:var(--font-interface,system-ui),"Microsoft YaHei",sans-serif;
+  font-family:var(--atlas-font,"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif); font-optical-sizing:auto;
   font-size:var(--font-text-size,16px); font-variant-numeric:tabular-nums;
   font-weight:400; line-height:1.48; text-align:left; letter-spacing:normal;
   white-space:normal; overflow-wrap:anywhere;
@@ -25,12 +26,13 @@
   width:100%; min-width:0; box-sizing:border-box; padding:4px 3px 14px;
 }
 .theme-dark .rl-root {
-  --rl-bg:#202124; --rl-fg:#f3f5f8; --rl-dim:#bcc5d1;
+  --rl-bg:#202124; --rl-fg:#f3f5f8; --rl-dim:#c0c9d5; --rl-quiet:#b3bcc8;
   --rl-teal:#72e4c5; --rl-amber:#ffc578; --rl-violet:#c8b5ff;
   --rl-edge:#41454c; --rl-fill:#2b2e33;
-  --rl-glass:rgba(47,51,57,.88); --rl-glint:rgba(255,255,255,.20);
+  --rl-glass:#22262ad9; --rl-glint:#ffffff40;
+  --rl-lens:linear-gradient(154deg,#ffffff18,#4f686d40 62%,#cde7f118);
   --rl-rim:rgba(255,255,255,.11); --rl-shadow:rgba(0,0,0,.23);
-  --rl-field:rgba(15,23,27,.44); --rl-frost:rgba(25,36,40,.86);
+  --rl-field:rgba(15,23,27,.44);
   --rl-highlight:#20473e; --rl-row:#273233; --rl-outline:#a7b8b6;
 }
 .rl-root *, .rl-root *::before, .rl-root *::after {box-sizing:border-box}
@@ -62,7 +64,7 @@
   outline:3px solid var(--rl-teal)!important; outline-offset:1px;
 }
 .rl-root .rl-heading {min-width:0}
-.rl-root .rl-title {font-weight:680; font-size:clamp(1.45em,3.3cqi,1.95em); line-height:1.2; letter-spacing:-.02em}
+.rl-root .rl-title {font-weight:600; font-size:clamp(1.45em,3.3cqi,1.95em); line-height:1.2; letter-spacing:-.02em}
 .rl-root button.rl-back {padding-inline:0 .65em; color:var(--rl-dim); gap:.15em}
 .rl-root .rl-progress {
   display:grid; grid-template-columns:minmax(0,1fr) auto; gap:.43em .9em;
@@ -86,8 +88,8 @@
 .rl-root button.rl-continue:hover {background:color-mix(in srgb,var(--rl-tint) 10%,var(--rl-bg))}
 .rl-root .rl-lead {display:grid; min-width:0; gap:.24em}
 .rl-root .rl-lead-label {font-size:.865em; font-weight:600; color:var(--rl-tint)}
-.rl-root .rl-lead-name {font-size:1.38em; font-weight:660; line-height:1.42}
-.rl-root .rl-lead-method {font-size:.94em; font-weight:400; line-height:1.58; max-width:51em; color:var(--rl-fg)}
+.rl-root .rl-lead-name {font-size:1.38em; font-weight:500; letter-spacing:-.015em; line-height:1.38}
+.rl-root .rl-lead-method {font-size:.92em; font-weight:400; line-height:1.5; max-width:51em; color:var(--rl-dim)}
 .rl-root .rl-open {
   width:2.5em; height:2.5em; border-radius:50%; flex:none;
   display:grid; place-items:center; color:var(--rl-bg); background:var(--rl-tint);
@@ -98,14 +100,14 @@
 /* Let the control bar and floating panels pick up colors from behind.
    Keep the actual list opaque and use a second fill under the summary. */
 .rl-root .rl-tools, .rl-root.rl-portal {
-  background:var(--rl-fill); border:1px solid var(--rl-glint);
-  box-shadow:inset 0 1px 1px var(--rl-glint),inset 0 -1px 2px var(--rl-rim),
+  background:var(--rl-fill); border:1px solid var(--rl-rim);
+  box-shadow:inset 0 2px 1px var(--rl-glint),inset 1px 0 2px var(--rl-glint),inset 0 -1px 2px var(--rl-rim),
     0 1px 4px var(--rl-shadow),0 5px 18px -5px var(--rl-shadow);
 }
 .rl-root .rl-tools {position:sticky; top:0; z-index:5; padding:.28em .36em; border-radius:2.1em}
 @supports (backdrop-filter:blur(12px)) {
   .rl-root .rl-tools, .rl-root.rl-portal {
-    background:linear-gradient(157deg,var(--rl-glass),var(--rl-frost));
+    background:var(--rl-lens),var(--rl-glass);
     backdrop-filter:blur(22px) saturate(150%);
   }
 }
@@ -122,7 +124,7 @@
 .rl-root .rl-filters button.rl-action {font-size:1em; border-radius:2em; padding-inline:.72em; flex:none}
 .rl-root .rl-filters button.rl-action:is(:hover,[aria-expanded=true]):enabled {background:var(--rl-highlight)}
 .rl-root .rl-filters button.rl-toggle[aria-expanded=true],
-.rl-root button.rl-graph:enabled {font-weight:620; color:var(--rl-teal)}
+.rl-root button.rl-graph:enabled {font-weight:540; color:var(--rl-teal)}
 
 .rl-root .rl-count {margin:.9em .5em .32em}
 .rl-root .rl-caption {font-size:.875em; color:var(--rl-dim)}
@@ -144,16 +146,29 @@
   height:1px; background:var(--rl-edge); pointer-events:none;
 }
 .rl-root button.rl-paper {
-  display:grid; grid-template-columns:minmax(0,1fr); text-align:left;
-  min-width:0; width:100%; justify-items:stretch; align-content:center;
-  gap:.14em; font-size:1em; padding:.69em .35em; border-radius:.8em;
+  display:grid; grid-template-areas:"paper track" "method method";
+  grid-template-columns:minmax(0,1fr) minmax(0,max-content);
+  align-items:baseline; align-content:center; justify-items:stretch; text-align:left;
+  min-width:0; width:100%; gap:.08em 1em; font-size:1em; padding:.71em .48em .71em .35em;
+  border-radius:.78em; line-height:1.44; font-weight:400;
 }
 .rl-root button.rl-paper:is(:hover,.is-previewing) {background:var(--rl-row)}
 .rl-root button.rl-paper:active {background:var(--rl-highlight); box-shadow:none}
-.rl-root .rl-name {font-size:1.125em; font-weight:650; line-height:1.38; letter-spacing:-.015em}
-.rl-root .rl-method {
-  font-size:.94em; line-height:1.57; color:var(--rl-dim); font-weight:400;
-  overflow:hidden; white-space:nowrap; text-overflow:ellipsis;
+.rl-root .rl-name {grid-area:paper; font-size:1.0625em; color:var(--rl-tint); font-weight:400; line-height:1.42}
+.rl-root .rl-method {grid-area:method; font-size:.875em; line-height:1.5; color:var(--rl-quiet); font-weight:400}
+.rl-root .rl-track {grid-area:track; font-size:.8125em; font-weight:500; color:var(--rl-dim); line-height:1.5; text-align:right}
+.rl-root .rl-paper > span {min-width:0; overflow-wrap:anywhere}
+@container rl-list (min-width:51em) {
+  .rl-root button.rl-paper {
+    grid-template-areas:"paper method track";
+    grid-template-columns:minmax(0,10.25em) minmax(0,1fr) minmax(0,10.5em);
+    padding-block:.82em;
+  }
+  .rl-root .rl-item label.rl-check {padding-top:.94em}
+}
+@container rl-list (max-width:24em) {
+  .rl-root button.rl-paper {grid-template-areas:"paper" "track" "method";grid-template-columns:minmax(0,1fr)}
+  .rl-root .rl-track {text-align:left; padding-bottom:.08em}
 }
 .rl-root .rl-check {
   display:inline-flex; align-items:center; justify-content:center; gap:.6em;
@@ -183,10 +198,10 @@
 /* Window-local overlays. Never move paper rows when a preview appears. */
 .rl-root.rl-portal {
   position:fixed; z-index:calc(var(--layer-modal,1000) + 1); margin:0;
-  width:26em; max-width:calc(100vw - 20px); max-height:calc(100vh - 20px);
+  width:30em; max-width:calc(100vw - 20px); max-height:calc(100vh - 20px);
   overflow:auto; overscroll-behavior:contain; scrollbar-width:thin; padding:1.12em;
   border-radius:1.72em; scroll-padding-block:.65em;
-  box-shadow:inset 0 1px 1px var(--rl-glint),inset 0 -1px 1px var(--rl-rim),
+  box-shadow:inset 0 2px 1px var(--rl-glint),inset 1px 0 2px var(--rl-glint),inset 0 -1px 1px var(--rl-rim),
     0 2px 5px var(--rl-shadow),0 12px 38px var(--rl-shadow);
 }
 .rl-root.rl-preview {animation:rl-present .19s cubic-bezier(.22,.95,.3,1.06)}
@@ -196,13 +211,13 @@
   to {opacity:1; transform:none}
 }
 @keyframes rl-present {from {opacity:0; transform:scale(.96)} to {opacity:1; transform:scale(1)}}
-.rl-root.rl-options {width:22em; padding:.83em 1.12em .65em}
+.rl-root.rl-options {width:25em; padding:.83em 1.12em .65em}
 .rl-root .rl-field,.rl-root .rl-footer,.rl-root .rl-tip-head,.rl-root .rl-status .rl-field-name {
   display:flex; align-items:center; justify-content:space-between; gap:.36em;
 }
 .rl-root .rl-field {font-size:.94em; border-bottom:1px solid var(--rl-edge); min-height:3em}
-.rl-root .rl-field-name {flex:none}
-.rl-root .rl-field .ax-picker {max-width:calc(100% - 4.4em); min-width:0; min-height:44px}
+.rl-root .rl-field-name {min-width:0;flex:0 1 auto}
+.rl-root .rl-field .ax-picker {flex:1; width:0; max-width:68%; min-width:0; min-height:44px}
 .rl-root .rl-status {display:block; padding-bottom:.52em}
 .rl-root .rl-status .rl-field-name {min-height:2.9em; font-weight:640; padding:.4em 0}
 .rl-root .rl-status .rl-match {font-weight:400; font-size:.94em; color:var(--rl-dim)}
@@ -220,14 +235,19 @@
 .rl-root.rl-agent .rl-route::before {border-radius:1px}
 .rl-root.rl-vlm .rl-route::before {border-radius:1px; transform:rotate(45deg)}
 .rl-root .rl-tip-status {color:var(--rl-dim); flex:none}
-.rl-root .rl-tip-title {font-size:1.19em; font-weight:660; line-height:1.38; margin-top:.48em}
-.rl-root .rl-tip-author,.rl-root .rl-en {font-size:.865em; color:var(--rl-dim); margin-top:.25em}
+.rl-root .rl-tip-title {font-size:1.19em; color:var(--rl-tint); font-weight:500; line-height:1.38; margin-top:.48em}
+.rl-root .rl-tip-author,.rl-root .rl-pending {font-size:.865em; color:var(--rl-dim); margin-top:.25em}
 .rl-root .rl-brief,.rl-root .rl-relations {
-  display:grid; grid-template-columns:auto minmax(0,1fr); gap:.52em .76em;
+  display:grid; grid-template-columns:auto minmax(0,1fr); gap:.5em .76em;
   margin-top:.85em; font-size:.94em; line-height:1.6;
 }
-.rl-root .rl-brief {background:var(--rl-field); padding:.72em .82em; border-radius:1em}
-.rl-root .rl-cn {font-size:.91em; font-weight:550; line-height:1.52; margin-top:.83em}
+.rl-root .rl-brief {border-top:1px solid var(--rl-rim); padding-top:.65em;grid-template-columns:minmax(0,1fr);gap:.08em;line-height:1.44}
+.rl-root .rl-brief .rl-term {margin-top:.45em; font-size:.87em; font-weight:560}
+.rl-root .rl-brief .rl-term:first-child {margin-top:0}
+.rl-root .rl-tip-head {flex-wrap:wrap}
+.rl-root .rl-tip-head>* {max-width:100%}
+.rl-root .rl-tip-author {line-height:1.4}
+.rl-root .rl-full-title {font-size:.91em; font-weight:400; line-height:1.4; margin-top:.27em}
 .rl-root .rl-relations {border-top:1px solid var(--rl-edge); padding-top:.76em; color:var(--rl-dim); font-size:.87em}
 
 @container rl-list (max-width:43em) {
@@ -241,7 +261,6 @@
 @container rl-list (max-width:29em) {
   .rl-root .rl-bar {gap:.75em}
   .rl-root .rl-progress {width:100%}
-  .rl-root .rl-item .rl-method {display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; white-space:normal}
   .rl-root button.rl-continue {gap:.65em; padding:.9em}
   .rl-root .rl-lead-name {font-size:1.18em}
   .rl-root .rl-open {width:1.8em; height:1.8em}
@@ -255,10 +274,9 @@
   .rl-root .rl-filters .ax-picker {max-width:calc(100% - max(94px,5.8em)); padding-inline:.4em}
   .rl-root .rl-open {display:none}
 }
-@container rl-list (max-width:16em) {
+@container rl-list (max-width:19em) {
   .rl-root .rl-tip-head {flex-wrap:wrap; gap:.2em}
   .rl-root :is(.rl-brief,.rl-relations) {grid-template-columns:minmax(0,1fr); gap:.24em}
-  .rl-root .rl-brief {padding:.56em}
   .rl-root .rl-term:not(:first-child) {margin-top:.35em}
   .rl-root .rl-field:not(.rl-status) {display:block; padding-block:.5em}
   .rl-root .rl-field:not(.rl-status) .rl-field-name {display:block; padding-left:.5em}
@@ -291,7 +309,7 @@ body.atlas-simple :is(.rl-root .rl-tools,.rl-root.rl-portal) {
   }
 }
 @media(prefers-contrast:more) {
-  .rl-root,.theme-dark .rl-root {--rl-dim:var(--rl-fg); --rl-edge:var(--rl-fg)}
+  .rl-root,.theme-dark .rl-root {--rl-dim:var(--rl-fg); --rl-quiet:var(--rl-fg); --rl-edge:var(--rl-fg)}
 }
 @media(forced-colors:active) {
   .rl-root :is(button.rl-action,input.rl-search) {border:1px solid ButtonText}
@@ -301,22 +319,25 @@ body.atlas-simple :is(.rl-root .rl-tools,.rl-root.rl-portal) {
   .rl-root .rl-check input.rl-tick[type=checkbox]:checked {background:CanvasText; border-color:CanvasText}
 }
 
-/* Research Atlas 2.2. Only the floating controls use the glass material.
+/* Research Atlas 2.3. Only the floating controls use the glass material.
    The host retains its own theme, canvas, gestures and settings panel. */
 .rg-native {
-  --paper:#fff;--fg:#20242c;--muted:#505967;--accent:#006b58;--line:#dce2e6;
+  --paper:#fff;--fg:#1e2834;--muted:#4e5b6c;--accent:#006b58;--line:#dce2e6;
   --fill:#f2f5f7;--hover:#ebebeb;--selected:#d9e9e6;
-  --glass:rgb(255 255 255 / 74%);--lip:rgb(255 255 255 / 99%);--rim:rgb(45 62 77 / 15%);
-  --edge:rgb(228 237 244 / 42%);--elev:0 2px 4px #17314d09,0 9px 28px #193b5c13;
+  --glass:#f6fafbd4;--lip:#fff;--rim:#65809752;--edge:#55738942;
+  --lens:linear-gradient(150deg,#ffffffc4 0%,#ffffff4f 22%,#d2e8ec38 55%,#c2dde335 72%,#ffffff8a 100%);
+  --elev:0 2px 4px #143a5712,0 10px 24px -6px #243e582b;
   position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:1;
-  color:var(--fg);font:500 max(13px,var(--font-ui-small,13px))/1.45 var(--font-interface,system-ui);
+  color:var(--fg);font:400 max(13px,var(--font-ui-small,13px))/1.45 var(--atlas-font,"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif);
+  font-optical-sizing:auto;
   font-variant-numeric:tabular-nums;container:rgbody / inline-size;
 }
 .theme-dark .rg-native {
   --paper:#202124;--fg:#f3f5f8;--muted:#bcc5d1;--accent:#72e4c5;--line:#41454c;
   --fill:#2d3035;--hover:#323336;--selected:#2c3e3c;
-  --glass:rgb(32 33 36 / 74%);--lip:#ffffff38;--rim:#ffffff24;--edge:#66768925;
-  --elev:0 2px 4px #0002,0 9px 28px #0003;
+  --glass:#22262adb;--lip:#ffffff3f;--rim:#ffffff25;--edge:#0006;
+  --lens:linear-gradient(150deg,#ffffff17 0%,#758e9f12 38%,#47606822 74%,#ffffff0a 100%);
+  --elev:0 2px 5px #0002,0 9px 26px -6px #0006;
 }
 .rg-native *{box-sizing:border-box}
 .rg-native [hidden],.rg-native .rg-scopes:empty{display:none!important}
@@ -327,14 +348,6 @@ body.atlas-simple :is(.rl-root .rl-tools,.rl-root.rl-portal) {
 }
 .rg-native .rg-glass{
   background:var(--paper);border:1px solid var(--rim);border-radius:24px;
-  box-shadow:inset 0 1px 1px var(--lip),inset 0 -1px 1px var(--edge),var(--elev);
-}
-@supports (backdrop-filter:blur(1px)){
- .rg-native .rg-glass{
-    background:linear-gradient(170deg,var(--edge),transparent 54%),var(--glass);
-    backdrop-filter:blur(24px) saturate(1.4);
-    -webkit-backdrop-filter:blur(24px) saturate(1.4);
- }
 }
 .rg-native .rg-chrome{
   position:absolute;left:14px;top:12px;
@@ -356,7 +369,7 @@ body.atlas-simple :is(.rl-root .rl-tools,.rl-root.rl-portal) {
 .rg-native button.rg-btn:disabled{cursor:default;color:var(--muted)}
 .rg-native button.rg-btn:hover:not(:disabled){background:var(--hover);color:var(--fg)}
 .rg-native button.rg-btn:is([aria-pressed=true],[aria-expanded=true]){
-  background:var(--selected);color:var(--accent);font-weight:650;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 15%,transparent)
+  background:var(--selected);color:var(--accent);font-weight:550;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 15%,transparent)
 }
 .rg-native button.rg-btn:is([aria-pressed=true],[aria-expanded=true]) svg{stroke-width:2.25}
 .rg-native :is(button,select,input):focus-visible{outline:2px solid var(--accent);outline-offset:1px}
@@ -379,37 +392,41 @@ body.atlas-simple :is(.rl-root .rl-tools,.rl-root.rl-portal) {
 }
 .rg-native .rg-keys,.rg-native .rg-rel,.rg-native .rg-summary{gap:10px;flex-wrap:wrap}
 .rg-native .rg-keys{gap:2px}
-.rg-native .rg-count{color:var(--fg);font-weight:650}
-.rg-native .rg-legend .rg-route{color:var(--ink);padding:5px 8px;min-height:30px;pointer-events:auto;font-weight:550}
+.rg-native .rg-count{color:var(--fg);font-weight:550}
+.rg-native .rg-legend .rg-route{color:var(--ink);padding:5px 8px;min-height:30px;max-width:100%;white-space:normal;overflow-wrap:anywhere;pointer-events:auto;font-weight:500}
+.rg-native :is(.rg-keys,.rg-rel,.rg-summary){min-width:0;max-width:100%}
+.rg-native .rg-num{font-variant-numeric:tabular-nums}
 .rg-native .rg-route::before{content:"";display:inline-block;flex:none;background:currentColor;width:9px;height:9px;border-radius:50%}
 .rg-native .rg-route[data-tone=agent]::before{border-radius:2px}
 .rg-native .rg-route[data-tone=vlm]::before{border-radius:1.5px;transform:rotate(45deg);margin-right:2px}
-.rg-native .rg-num{font-weight:650}
+.rg-native .rg-num{font-weight:550}
 .rg-native .rg-check{color:var(--accent)}
 .rg-native .rg-rel{padding-left:12px;border-left:1px solid var(--line)}
 .rg-native :is(.rg-tip,.rg-browse){
-  position:absolute;max-width:calc(100% - 16px);width:26em;padding:16px 18px;border-radius:19px;
-  box-shadow:0 3px 7px #151f300d,0 14px 40px #151f3026;overflow-wrap:anywhere;
+  position:absolute;max-width:calc(100% - 16px);width:30em;padding:16px 18px;border-radius:19px;
+  overflow-wrap:anywhere;
   max-height:calc(100% - 16px);overflow:hidden;background:var(--paper);border:1px solid var(--rim);
 }
 .rg-native .rg-tip{pointer-events:auto}
 .rg-native .rg-browse{
-  left:14px;top:var(--browse-top,74px);max-width:var(--auxw);width:28em;max-height:calc(100% - var(--browse-top,74px) - 10px);overflow:auto;
+  left:14px;top:var(--browse-top,74px);max-width:var(--auxw);width:32em;max-height:calc(100% - var(--browse-top,74px) - 10px);overflow:auto;
   pointer-events:auto;overscroll-behavior:contain;scrollbar-width:thin;z-index:2;
 }
 .rg-native .rg-cap{justify-content:space-between;flex-wrap:wrap;gap:6px;font-size:.97em}
-.rg-native .rg-tag{font-weight:650}
+.rg-native .rg-tag{font-size:1.03em;color:var(--muted);font-weight:500}
 .rg-native .rg-status,.rg-native .rg-meta,.rg-native .rg-foot,.rg-native .rg-navcount,.rg-native .rg-bottom>span{
   color:var(--muted);line-height:1.55;font-size:.96em;font-weight:450
 }
 .rg-native .rg-title{margin-top:5px;gap:8px;align-items:baseline}
-.rg-native .rg-name{font-size:1.38em;line-height:1.36;letter-spacing:-.014em}
-.rg-native .rg-no{font-size:1.15em;color:var(--muted);font-weight:550}
-.rg-native .rg-meta{margin:2px 0 11px}
-.rg-native .rg-sum{display:flex;align-items:baseline;line-height:1.62;gap:12px;margin-top:7px;font-size:1.035em;font-weight:400}
-.rg-native .rg-sum b,.rg-native .rg-label{white-space:nowrap;font-weight:600;color:var(--muted);font-size:.94em}
+.rg-native .rg-name{font-size:1.31em;font-weight:400;line-height:1.36;letter-spacing:normal}
+.rg-native .rg-no{font-size:1.04em;color:var(--muted);font-weight:400}
+.rg-native .rg-meta{margin:2px 0 9px}
+.rg-native .rg-sum{line-height:1.5;margin-top:9px;font-size:1.06em;font-weight:400}
+.rg-native .rg-sum b{margin-right:.65em}
+.rg-native .rg-pending{color:var(--muted);margin-top:8px}
+.rg-native .rg-sum b,.rg-native .rg-label{font-weight:550;color:var(--muted);font-size:.94em}
 .rg-native .rg-paths,.rg-native .rg-foot{border-top:1px solid var(--line);margin-top:12px;padding-top:9px}
-.rg-native .rg-path{display:flex;gap:12px;align-items:baseline}
+.rg-native .rg-path{display:flex;gap:6px 12px;align-items:baseline;flex-wrap:wrap}
 .rg-native .rg-path+.rg-path{margin-top:6px}
 .rg-native .rg-linked{flex-wrap:wrap;gap:4px 9px}
 .rg-native .rg-linked span{font-size:.96em;font-weight:550}
@@ -421,7 +438,7 @@ body.atlas-simple :is(.rl-root .rl-tools,.rl-root.rl-portal) {
 .rg-native .rg-steppers{margin:6px 0 10px;border-bottom:1px solid var(--line);padding-bottom:6px}
 .rg-native .rg-navcount{margin-right:auto}
 .rg-native .rg-bottom{justify-content:space-between;gap:10px;margin-top:14px;flex-wrap:wrap}
-.rg-native .rg-bottom .rg-open{background:var(--selected);color:var(--accent);font-weight:650}
+.rg-native .rg-bottom .rg-open{background:var(--selected);color:var(--accent);font-weight:550}
 .rg-native.rg-small button.rg-with-text{padding-inline:9px}
 .rg-native.rg-small .rg-tabs svg{display:none}
 .rg-native.rg-small .rg-acts .rg-caption{display:none}
@@ -441,7 +458,7 @@ body.atlas-simple :is(.rl-root .rl-tools,.rl-root.rl-portal) {
   .rg-native .rg-summary{gap:8px}
   .rg-native .rg-rel{gap:6px;padding-inline-start:7px}
   .rg-native .rg-legend .rg-route{padding-inline:5px}
-  .rg-native .rg-tip{width:23em;padding:14px 16px}
+  .rg-native .rg-tip{width:28em;padding:14px 16px}
 }
 @container rgbody (max-width:400px){
   .rg-native .rg-legend{font-size:.93em}
@@ -457,7 +474,8 @@ body.atlas-simple :is(.rl-root .rl-tools,.rl-root.rl-portal) {
  .rg-native .rg-btn[aria-pressed=true]{outline:2px solid currentColor;text-decoration:underline}
 }
 @media (prefers-reduced-motion:no-preference){
- .rg-native button.rg-btn{transition:background-color .14s ease-out}
+ .rg-native button.rg-btn{transition:background-color .14s ease-out,transform .16s ease-out}
+ .rg-native button.rg-btn:active:not(:disabled){transform:scale(.965)}
 }
 /* A single column for the keyboard inspector. Scroll only the reading area. */
 .rg-native .rg-browse {display:flex;flex-direction:column}
@@ -466,17 +484,18 @@ body.atlas-simple :is(.rl-root .rl-tools,.rl-root.rl-portal) {
 .rg-native:has(.rg-browse:not([hidden])) .rg-scopes {visibility:hidden}
 .rg-native:has(.rg-browse:not([hidden])) .rg-legend {visibility:hidden}
 @container rgbody (min-width:86em){
- .rg-native:has(.rg-browse:not([hidden])) .rg-legend{left:auto;right:20px;max-width:calc(100% - 32em);visibility:visible}
+ .rg-native:has(.rg-browse:not([hidden])) .rg-legend{left:auto;right:20px;max-width:calc(100% - 36em);visibility:visible}
 }
 
 .rg-native .rg-legend button.rg-route:is([aria-pressed=true],:hover){
  color:var(--ink);background:var(--hover);box-shadow:inset 0 0 0 1px currentColor
 }
 /* Measure the leaf itself: multiple splits share one Electron window. */
-.rg-native .rg-legend{max-height:var(--legend-h,28%);overflow:auto;pointer-events:auto;overscroll-behavior:contain}
+.rg-native .rg-legend{max-width:min(var(--legend-w,100%),calc(100% - 32px));max-height:var(--legend-h,28%);overflow:auto;pointer-events:auto;overscroll-behavior:contain}
 .rg-native.rg-tight .rg-legend,.rg-native:has(.rg-filters:not([hidden])) .rg-legend{display:none}
 .rg-native .rg-browse .rg-detail:focus-visible{outline:2px solid var(--accent);outline-offset:-2px;border-radius:8px}
 .rg-native .rg-browse .rg-bottom>span{font-size:.93em}
+.rg-native .rg-browse .rg-bottom button{font-weight:500}
 .rg-native .rg-browse .rg-bottom{gap:4px 8px}
 .rg-native .rg-browse .rg-bottom button{white-space:normal;overflow-wrap:anywhere;max-width:100%}
 .rg-native .rg-browse .rg-bottom button:not(.rg-open){color:var(--accent);font-weight:550}
@@ -513,8 +532,22 @@ body.atlas-simple :is(.rl-root .rl-tools,.rl-root.rl-portal) {
 .rg-native .rg-tip.rg-short .rg-sum{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .rg-native .rg-tip.rg-short .rg-sum b{margin-right:.7em}
 .rg-native .rg-tip.rg-short .rg-more{display:block}
+.rg-native .rg-abstract,.rg-native .rg-tip.rg-brief .rg-sum{display:none}
+.rg-native .rg-tip.rg-brief:not(.rg-hint) .rg-abstract{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-weight:400;margin-top:5px}
 .rg-native .rg-tip.rg-hint{padding:9px 12px;width:17em}
 .rg-native .rg-tip.rg-hint .rg-sum{display:none}
+.rg-native .rg-tip.rg-sliver{padding:5px 9px;width:13em;border-radius:14px}
+.rg-native .rg-tip.rg-sliver .rg-title{margin:0;flex-wrap:nowrap}
+.rg-native .rg-tip.rg-sliver :is(.rg-more,.rg-no){display:none}
+.rg-native .rg-tip.rg-sliver .rg-name{font-size:1em}
+.rg-native.rg-hide-actions .rg-acts .rg-with-text .rg-caption{display:none}
+.rg-native.rg-hide-actions .rg-acts .rg-with-text{padding-inline:7px}
+.rg-native.rg-narrow .rg-browse .rg-bottom>span{display:none}
+.rg-native.rg-narrow .rg-browse .rg-related{overflow-wrap:anywhere;max-width:100%}
+.rg-native.rg-narrow .rg-browse .rg-label{white-space:normal}
+.rg-native.rg-narrow .rg-browse .rg-bottom button{flex:1 1 auto}
+.rg-native.rg-narrow .rg-steppers{row-gap:2px}
+.rg-native.rg-small .rg-tabs button.rg-with-text{padding-inline:7px}
 .rg-native .rg-tip.rg-hint .rg-name{font-size:1.06em;display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden}
 @media (forced-colors:active){
  .rg-native .rg-route::before{forced-color-adjust:none;background:ButtonText}
@@ -527,41 +560,58 @@ body.atlas-simple :is(.rl-root .rl-tools,.rl-root.rl-portal) {
 .rg-native .rg-filters button.rg-done{justify-self:end;font-weight:600;color:var(--accent);background:var(--selected);padding-inline:1.15em}
 .rg-native .rg-tabs button.rg-btn[aria-pressed=true]{isolation:isolate;position:relative;box-shadow:none;background:transparent}
 .rg-native .rg-tabs button.rg-btn[aria-pressed=true]::before{content:"";position:absolute;inset:0;z-index:-1;border-radius:inherit;background:linear-gradient(155deg,var(--lip),transparent 48%),var(--selected);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 14%,transparent),inset 0 1px 2px var(--lip),0 1px 4px #0c433b1f;pointer-events:none}
-.rg-native :is(.rg-glass,.rg-tip,.rg-browse){box-shadow:inset 1px 1px 2px var(--lip),inset -1px -1px 1px var(--edge),0 1px 3px #14354c0a,var(--elev)}
+.rg-native :is(.rg-glass,.rg-tip,.rg-browse){box-shadow:inset 0 2px 1px var(--lip),inset 1px 0 2px var(--lip),inset 0 -1px 1px var(--edge),var(--elev)}
 .rg-native :is(.rg-tip,.rg-browse){border-radius:23px}
-.rg-native .rg-fulltitle{margin-top:9px;font-size:1.04em;font-weight:630;line-height:1.45}
-.rg-native .rg-en{color:var(--muted);line-height:1.42;margin:3px 0 10px;font-size:.96em}
-.rg-native .rg-tip.rg-short :is(.rg-fulltitle,.rg-en){display:none}
+.rg-native .rg-fulltitle{margin-top:7px;font-size:1.03em;font-weight:500;line-height:1.45}
+.rg-native .rg-tip.rg-short :is(.rg-fulltitle,.rg-pending){display:none}
 .rg-native .rg-tip:not(.rg-short) .rg-meta{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .rg-native .rg-tip:not(.rg-short) .rg-paths{margin-top:12px}
 @supports (backdrop-filter:blur(1px)){
  .rg-native :is(.rg-glass,.rg-tip,.rg-browse){
-  background:linear-gradient(145deg,var(--edge),transparent 39%,transparent 84%,var(--edge)),linear-gradient(177deg,color-mix(in srgb,var(--lip) 42%,transparent),transparent 28%),var(--glass);
-  backdrop-filter:saturate(1.65) blur(22px);-webkit-backdrop-filter:saturate(1.65) blur(22px)
+  background:var(--lens),var(--glass);
+  backdrop-filter:blur(22px) saturate(1.42);-webkit-backdrop-filter:blur(22px) saturate(1.42)
  }
- .rg-native :is(.rg-tip,.rg-browse,.rg-filters){background-color:color-mix(in srgb,var(--paper) 44%,var(--glass))}
+ .rg-native :is(.rg-tip,.rg-browse,.rg-filters){background-color:color-mix(in srgb,var(--paper) 42%,var(--glass))}
 }
 .atlas-simple .rg-native :is(.rg-glass,.rg-tip,.rg-browse){backdrop-filter:none;-webkit-backdrop-filter:none;background:var(--paper);box-shadow:none}
-.atlas-simple .rg-native .rg-btn{transition:none}
+.atlas-simple .rg-native button.rg-btn{transition:none}
+.atlas-simple .rg-native button.rg-btn:active:not(:disabled){transform:none}
 @media (prefers-contrast:more),(forced-colors:active),(prefers-reduced-transparency:reduce){
  .rg-native :is(.rg-glass,.rg-tip,.rg-browse){background:var(--paper);box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none;border-color:currentColor}
  .rg-native .rg-tabs button.rg-btn[aria-pressed=true]{text-decoration:underline}
 }
 .rg-native .rg-filters .rg-field{container:rgfield / inline-size}
-@container rgfield (max-width:16em){
+@container rgfield (max-width:21em){
  .rg-native .rg-field .ax-segments{grid-template-columns:1fr;grid-auto-rows:1fr;border-radius:1em}
  .rg-native .rg-field .ax-segments .ax-thumb{right:3px;width:auto;height:calc((100% - 6px)/var(--ax-count));bottom:auto;transform:translateY(calc(var(--ax-selected)*100%));border-radius:.84em}
  .rg-native .rg-field .ax-segments .ax-segment{border-radius:.84em}
 }
 .rg-native.rg-rail .rg-field .ax-picker{padding-inline:.42em;gap:.2em}
+.rg-native.rg-rail .rg-field .ax-segment{padding-inline:.2em}
+.rg-native.rg-rail .rg-field>span,.rg-native.rg-rail .rg-browse{overflow-wrap:anywhere}
+/* When native settings leave a narrow strip, make the whole panel scroll.
+   Keep enlarged text, the close button and the two arrow keys reachable. */
+.rg-native.rg-strip .rg-browse .rg-detail{overflow:visible;flex:none}
+.rg-native.rg-strip .rg-browse .rg-bottom{margin-top:12px}
+.rg-native.rg-strip .rg-browse .rg-query::-webkit-search-cancel-button{display:none}
+.rg-native.rg-strip .rg-searchbar input.rg-query{font-size:.91em}
+.rg-native.rg-strip .rg-steppers .rg-navcount{flex-basis:100%;text-align:center}
+.rg-native.rg-strip .rg-steppers{justify-content:space-evenly}
+.rg-native.rg-strip .rg-field .ax-picker{font-size:.9em;gap:3px;padding-inline:.18em}
+.rg-native.rg-strip .rg-field .ax-picker .ax-current{white-space:normal;overflow-wrap:anywhere}
+.rg-native.rg-strip .rg-field .ax-segments .ax-segment{font-size:.9em;padding-inline:0}
+.rg-native.rg-strip .rg-field .ax-picker svg{max-width:12px}
+.rg-native.rg-strip .rg-field>span{margin-left:0;font-size:.85em}
+.rg-native.rg-strip .rg-browse{scroll-padding-top:3.5em}
+.rg-native.rg-strip .rg-searchbar{position:sticky;top:0;isolation:isolate;z-index:1;box-shadow:0 -12px var(--paper);background:var(--paper);border-radius:12px}
 
 /* Shared controls stay local to Atlas, including in pop-out windows. */
 :is(.ax-reader,.ax-menu,.ax-picker,.ax-segments){
   --ax-label:#152322;--ax-muted:#435651;--ax-ink:#00604e;--ax-fill:#d8eee8;
-  --ax-panel:#f9fcfb;--ax-track:#e1e8e7;--ax-selected-bg:#fff;--ax-edge:#ffffffed;
-  --ax-surface:linear-gradient(156deg,#ffffffee,#f1f9f7da);
+  --ax-panel:#f9fcfb;--ax-track:#e1e8e7;--ax-selected-bg:#fff;--ax-edge:#6580974d;
+  --ax-surface:linear-gradient(150deg,#ffffffd4,#ffffff40 28%,#c5e1e84d 61%,#ffffffab),#f7fbfbd1;
   --ax-specular:#fff;--ax-dim:#182f343e;
-  font-family:var(--font-interface,system-ui,sans-serif);color:var(--ax-label);box-sizing:border-box;
+  font-family:var(--atlas-font,"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif);font-optical-sizing:auto;color:var(--ax-label);box-sizing:border-box;
 }
 .theme-dark :is(.ax-reader,.ax-menu,.ax-picker,.ax-segments){
   --ax-label:#f0f7f6;--ax-muted:#c4d6d2;--ax-ink:#94efda;--ax-fill:#20473e;
@@ -597,7 +647,7 @@ dialog.ax-reader.ax-leaving::backdrop{animation:ax-veil .16s reverse both}
 .ax-menu,.ax-panel{
   box-sizing:border-box;color:var(--ax-label);background:var(--ax-surface);
   backdrop-filter:blur(22px) saturate(145%);border:1px solid var(--ax-edge);
-  box-shadow:inset 0 1px 1px var(--ax-specular),inset 0 -1px 1px #0c263214,
+  box-shadow:inset 0 2px 1px var(--ax-specular),inset 1px 0 2px var(--ax-specular),inset 0 -1px 1px #0c263224,
     0 2px 4px #0e282b0d,0 12px 38px #14292c29;
 }
 .ax-panel{
@@ -608,9 +658,9 @@ dialog.ax-reader.ax-leaving::backdrop{animation:ax-veil .16s reverse both}
 .ax-reader .ax-close{
   position:absolute;top:.45em;right:.45em;min-width:44px;min-height:44px;color:var(--ax-muted);
 }
-.ax-title{font-size:1.38em;font-weight:670;letter-spacing:-.02em;line-height:1.32;padding-inline:1.4em}
+.ax-title{font-size:1.38em;font-weight:500;letter-spacing:-.02em;line-height:1.32;padding-inline:1.4em}
 .ax-sub{font-size:.92em;margin-top:.48em;line-height:1.48;color:var(--ax-muted)}
-.ax-languages{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,6.25em),1fr));gap:1em;margin:1.45em 0 .56em}
+.ax-languages{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,8.8em),1fr));gap:1em;margin:1.45em 0 .56em}
 .ax-reader .ax-version{
   min-height:max(44px,3.3em);padding:.75em .6em;background:var(--ax-fill);
   font-weight:630;color:var(--ax-ink);
@@ -642,7 +692,7 @@ button.ax-picker{min-height:max(34px,2.2em);max-width:100%;justify-content:space
 }
 .ax-segments .ax-thumb{
   position:absolute;left:3px;top:3px;bottom:3px;width:calc((100% - 6px)/var(--ax-count));
-  border-radius:1.25em;background:var(--ax-selected-bg);box-shadow:0 1px 4px #10282324;
+  border-radius:1.25em;background:var(--ax-selected-bg);box-shadow:inset 0 1px 2px var(--ax-specular),0 1px 5px #10282338;
   transform:translateX(calc(var(--ax-selected)*100%));transition:transform .2s cubic-bezier(.22,.91,.24,1.1);
 }
 .ax-segments .ax-segment{
@@ -652,7 +702,7 @@ button.ax-picker{min-height:max(34px,2.2em);max-width:100%;justify-content:space
 .ax-segments .ax-segment:hover{color:var(--ax-ink);background:none}
 .ax-segments .ax-segment:focus-visible{outline-offset:-2px}
 @media (max-width:450px){
-  .ax-panel{padding:2.5em .95em .7em;border-radius:1.8em}
+  .ax-panel{padding:max(54px,2.65em) .95em .7em;border-radius:1.8em}
   .ax-languages{gap:.75em}
   .ax-title{padding:0}
 }

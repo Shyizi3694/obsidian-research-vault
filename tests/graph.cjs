@@ -7,7 +7,46 @@ const source = readFileSync(join(__dirname, '../template/.obsidian/plugins/resea
 const start = source.indexOf('function researchModel(');
 const end = source.indexOf('function installResearchList(', start);
 assert(start >= 0 && end > start);
-const model = runInNewContext(source.slice(start,end) + '\nresearchModel');
+const catalog=JSON.parse(readFileSync(join(__dirname,'../catalog.json'),'utf8'));
+const guideStart=source.lastIndexOf('const ATLAS_PAPERS = ');
+assert(guideStart>end);
+const {model,guide,key} = runInNewContext(source.slice(start,end) + '\n'+source.slice(guideStart) +
+  '\n;({model:researchModel,guide:ATLAS_PAPERS,key:atlasKey})');
+assert.deepEqual(Object.keys(guide).sort(),catalog.papers.map(p=>p.paper_id).sort());
+assert.equal(key(2103.0002),'2103.00020');
+assert.equal(key('2403.11481v2'),'2403.11481');
+assert.equal(key('local-x'),'local-x');
+const labels = new Set();
+for(const p of catalog.papers){
+  const english=guide[p.paper_id];
+  for(const k of ['name','topic','title','authors','venue','summary','method','innovation']){
+    assert(english[k].trim() && !/\p{Script=Han}/u.test(english[k]), p.slug+' '+k);
+  }
+  assert.equal(english.title,p.title);
+  assert(!labels.has(english.name));
+  labels.add(english.name);
+}
+assert.equal(guide['2403.11481'].name,'VideoAgent · Fan');
+assert.equal(guide['2403.10517'].name,'VideoAgent · Wang');
+const demo = [
+  {kind:'paper', name:'甲', name_en:'Example A', title:'A Full Title', method:'方法', innovation:'发现'},
+  {kind:'paper', name:'乙', topic_en:'Image retrieval',title:'Another Title'},
+  {kind:'paper', name:'丙', method:'中文'},
+  {kind:'paper', name:'丁', method_en:'Read a clip.',paper_id:'2403.11481'},
+  {kind:'paper', name:'Example', title:'Example'},
+  {kind:'paper', name:'戊',summary_en:'A short method.',method_en:'The full method.'},
+  {kind:'paper', name:'己', paper_id:'__proto__'},
+  {kind:'route', name:'视觉智能体',route_id:'visual'}
+].map((frontmatter,i)=>({path:'Samples/p'+i+'.md',basename:frontmatter.name,frontmatter:Object.freeze(frontmatter)}));
+const projected=model({vault:{getFiles:()=>demo},metadataCache:{getFileCache:f=>f}});
+const rows=Array.from(projected.papers);
+assert.deepEqual(rows.map(p=>p.blurb),['A Full Title','Image retrieval','','Read a clip.','','A short method.','']);
+assert.equal(rows[0].innovation,'');
+assert(rows[0].searchText.includes('方法') && rows[0].searchText.includes('甲'));
+assert(rows[2].name!==rows[6].name && rows[2].name.startsWith('Paper '));
+assert.equal(rows[5].method,'The full method.');
+assert.equal(projected.routes[0].name,'Visual Agents');
+console.log('English display and offline catalog checks passed.');
 const path = id => 'Papers/' + id + '.md';
 const files = [
   ['A', 'local', 'B', 'C'], ['B', 'local', 'C'], ['C', 'other', 'D'], ['D', 'other'],

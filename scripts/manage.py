@@ -141,7 +141,7 @@ def run_setup(args, catalog):
         dest = args.report
     print(f"\n打开仓库目录 {vault}")
     if any(name in PREVIOUS for name in report["preserved"]):
-        print("保留了已存在的模板或扩展。若旧库来自 1.0.0、2.0.0 或 2.1.0，请用 upgrade --vault 预览升级。")
+        print("保留了已存在的模板或扩展。若旧库来自 1.0.0、2.0.0、2.1.0 或 2.2.0，请用 upgrade --vault 预览升级。")
     print(f"插件校验 {plugins}/{len(report['plugins'])} · PDF 校验 {len(verified)}/{len(files)} · 代理 {refs}")
     print(f"中文已恢复 {translations}/{len(catalog['papers'])} · 本次新建或修复 {len(result['created'])} 项卡片、笔记、路线与代理")
     print(f"冲突 {len(report['conflicts'])} · 保留不同设置或模板 {len(report['preserved'])} · 详见 {dest}")
@@ -160,11 +160,13 @@ PREVIOUS = {
         "2bb8516b81646525a2e570a51a5896858a79a962994647dcc91adfd883ecfd13",
     },
     "Home/Guide.md": {
+        "0a7695c17632c8b67e212d6074551ac3a2d58960b1283fd4036b03f0c0db8da2",
         "9540ceb879a22cfa4e185953c15324a3b976f1f3e6e3db2ec2ef2dad97747e86",
         "4ff6e98271b47c0db602f51d66659c7281e6ae40210ff6cebf389344e6c56ab4",
         "9adee1edda9900146a800f043cf6b362c68e83253da5a379296efe244b4173b1",
     },
     "Home/Restore.md": {
+        "fd814d58b728e7c1db764271b592c82a8af44ec62f5b18fb17e218342e238616",
         "b2029b2cf57da22c37c9421f87ecd482a1343d027ec17d5a60d471d7eba36caa",
         "095a15ec041c9235589bf90cb15e2fa4ac07c8dec3ec7ec5bae621cae876cd30",
         "ad173f00a4df4bef68a5dad2db7a6ba1acca3622aa8e4f6863ac05c8f9820c60",
@@ -178,6 +180,7 @@ PREVIOUS = {
         "e518058e9e0d55d80a0d639e90137c86dc259b5c921ae74ca3c1e484423a9e9e",
     },
     "Templates/Guide.md": {
+        "f1ac462bbf208035536319dcc971b9fd74974e67c8ab5681decfeb8fd43417ac",
         "81e89e2bf460205bc2dd155f9c27a2001648a82f4b8970f0fecd172d64eb5499",
         "b0093b9b25ba32a8de7086efd89cbd124b343ad53ea47530d47be1b75de5ee9a",
         "bc1981fac764712ae157d1bc9a1b8b314eadad23b95c3b41249c8da2dfca7f05",
@@ -191,16 +194,19 @@ PREVIOUS = {
         "c4ce7902596b43ddbccf9cc658560a089c5f43c93ba086fd9766885441f42ab2",
     },
     ".obsidian/plugins/research-atlas/main.js": {
+        "262c6b26d47511f25a7236164e80e66bf4a3a82c718596c4d7b9c067c4789fd7",
         "3d7592caa7ad6bfc5fc5ade8da41896109ecbe0297e2b61c5a32527b94728950",
         "f9d26b6aaa6865bc3e74115677add293603b535a93c826683f7d3e16f0449069",
         "f126c7ac03776c22cddcb7752daaed8d2efd0be4fd48fe15d055fc1d774bc2e2",
     },
     ".obsidian/plugins/research-atlas/styles.css": {
+        "062b7ab1ab09da05a8855ad6cb5b51f5bea88c314edd59150d56ff381df10af8",
         "7942729ede92d7b41f7afc6ddc612a06b2d5ce6e0c04da02e6f835628598c88e",
         "9bd7fbd6dff25522f515d40f93091401bab9ed5583f4549896181b69fce98f94",
         "3a12aa23f8ad8e8e99f568f3d662d8c6297eef296e5a60711c7916e8d46383cb",
     },
     ".obsidian/plugins/research-atlas/manifest.json": {
+        "3373d26d5a34fdc82eb534208e5cdf56f5390276af5da6c9bcbf06911368b4f8",
         "0f5895d39f33288bf8ab8497b4a416d5470e04571b979ea1346223265bbd9133",
         "f000d4031df08647f09f94eb8d0f4c246e568d95fabe3cb42639ae72b4fb304d",
         "f3c99cb1553af4e7b13a560e9598b86eb22dc24aac5d9cb11029ce3909b6174c",
@@ -209,7 +215,7 @@ PREVIOUS = {
 
 
 def upgrade(vault, apply=False):
-    """Update only matching 1.0.0, 2.0.0 or 2.1.0 template files. Keep the plugin as one unit."""
+    """Update recognized 1.0–2.2 templates. Keep the plugin as one unit."""
     if not (target(vault, "Papers").is_dir() and target(vault, "Home/Index.md").is_file()
             and target(vault, ".obsidian").is_dir()):
         raise ValueError("目标未识别为科研库，请检查目录")
@@ -322,7 +328,7 @@ def main(argv):
     sub = parser.add_subparsers(required=True, dest="action")
     for name, desc in (
             ("setup", "安装或补齐缺项，支持私人包恢复"),
-            ("upgrade", "安全升级 1.0.0、2.0.0 或 2.1.0 首页、模板和 Research Atlas"),
+            ("upgrade", "安全升级 1.0.0、2.0.0、2.1.0 或 2.2.0 首页、模板和 Research Atlas"),
             ("export", "导出私人 ZIP"),
             ("repair", "预览或修复 PDF++ 本机链接"),
             ("refresh", "预览或更新公开书目"),
