@@ -1,9 +1,9 @@
 {
   "id": "research-atlas",
   "name": "Research Atlas",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "minAppVersion": "1.14.0",
-  "description": "Browse papers by research route in the native graph. Filter the reading list, inspect direct links, and mark completed papers with a warm glow.",
+  "description": "Explore research routes in the native graph, preview papers and open translations, originals or notes from a shared reading list.",
   "author": "Shyizi3694",
   "isDesktopOnly": false
 }

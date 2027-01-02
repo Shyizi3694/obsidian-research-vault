@@ -217,12 +217,11 @@ function installResearchList(plugin) {
     b.onclick = fn;
     return b;
   }
-  function picker(n, key, name, value, options, change) {
-    const s = widget(add(n, 'select', 'rl-pick'), key, name);
-    for (const [id, label] of options) add(s, 'option', '', label).value = id;
-    s.value = value;
-    s.onchange = () => change(s.value);
-    return s;
+  function picker(n,key,label,value,options,change,segmented=false) {
+    const el = atlasPicker(n,{label,value,options,change,segmented});
+    el.dataset.rlKey = key;
+    el.classList.add('rl-pick');
+    return el;
   }
   function openDoc(link, source) {
     if (!link) return;
@@ -231,7 +230,7 @@ function installResearchList(plugin) {
   function graph(n, context, label = '关系图谱') {
     return button(n, 'rl-graph', 'graph', label, async () => {
       try { await plugin.openResearch(context()); }
-      catch (error) { new Notice('打开关系图谱失败，' + error.message); }
+      catch (error) { new Notice('无法打开关系图谱，请检查核心插件是否已启用。'); }
     }, 'network');
   }
 
@@ -258,7 +257,7 @@ function installResearchList(plugin) {
       }, 1300);
     } catch (error) {
       pending.delete(p.path);
-      new Notice('保存阅读进度失败，' + error.message);
+      new Notice('保存阅读进度失败，请检查论文卡是否可写。');
     }
     changes();
   }
@@ -273,6 +272,9 @@ function installResearchList(plugin) {
         clearTimeout(pending.get(p.path).timer);
         pending.delete(p.path);
       }
+      if (pending.has(p.path)) { c.checked = read(p); return; }
+      c.classList.add('rl-bounce');
+      c.onanimationend = () => c.classList.remove('rl-bounce');
       mark(p, c.checked);
     };
     if (label) span(holder, '', '已读');
@@ -286,11 +288,42 @@ function installResearchList(plugin) {
       this.mode = mode;
       this.uid = 'rl-' + (++serial);
       this.filtersOpen = false;
-      this.previews = new Set();
       this.state = { query:'', status:'', route:'', project:'', story:'', sort:'' };
     }
     onload() {
       mounted.add(this);
+      const root = this.containerEl, doc = root.ownerDocument, win = doc.defaultView;
+      this.listeners = new win.AbortController();
+      const opts = {signal:this.listeners.signal,capture:true};
+      const outside = e => {
+        if (this.tip && !this.tip.el.contains(e.target) && !this.tip.anchor.contains(e.target)) this.hidePreview();
+        if (this.filtersOpen && !this.details?.contains(e.target) && !this.toggle?.contains(e.target) &&
+            !e.target?.closest?.('.ax-menu')) this.closeFilters();
+      };
+      doc.addEventListener('pointerdown',outside,opts);
+      doc.addEventListener('focusin',outside,opts);
+      doc.addEventListener('atlas-dismiss',() => this.hidePreview(),opts);
+      doc.addEventListener('keydown',e => {
+        if (e.key!=='Escape' || e.isComposing || (!this.tip && !this.waiting)) return;
+        const tip = this.tip;
+        this.blocked = tip?.anchor || this.waiting;
+        this.hidePreview(tip?.keyboard);
+        if (tip) {e.stopPropagation();e.preventDefault();}
+      },opts);
+      const move = e => {
+        if (e.target!==win && e.target!==doc && !e.target?.contains?.(root)) return;
+        this.hidePreview();
+        if (this.filtersOpen) this.positionFilters();
+      };
+      win.addEventListener('scroll',move,{...opts,passive:true});
+      win.addEventListener('resize',move,opts);
+      win.addEventListener('blur',()=>{this.hidePreview();this.closeFilters();},{signal:opts.signal});
+      this.resize = new win.ResizeObserver(() => {
+        if (!root.getClientRects().length) { this.closeFilters(); this.hidePreview(); return; }
+        if (this.filtersOpen) this.positionFilters();
+        if (this.tip && this.tip.anchor.offsetWidth!==this.tip.width) this.hidePreview();
+      });
+      this.resize.observe(root);
       this.containerEl.classList.add('rl-root');
       this.containerEl.classList.toggle('rl-index', this.mode !== 'materials');
       this.render();
@@ -298,6 +331,11 @@ function installResearchList(plugin) {
     }
     onunload() {
       clearTimeout(this.timer);
+      this.listeners.abort();
+      this.resize.disconnect();
+      this.menuWaiter?.disconnect();
+      this.hidePreview();
+      this.closeFilters();
       mounted.delete(this);
       this.containerEl.replaceChildren();
     }
@@ -305,13 +343,29 @@ function installResearchList(plugin) {
       if (!mounted.has(this)) return;
       clearTimeout(this.timer);
       this.timer = setTimeout(() => {
-        if (this.composing) this.deferred = true;
-        else this.render();
+        if (this.composing) { this.deferred = true; return; }
+        // A metadata notification can arrive while the user is choosing an
+        // option. Keep the trigger (and thus its portaled menu) until close.
+        const selector = '.ax-picker[aria-expanded="true"]';
+        const open = this.details?.querySelector(selector) || this.containerEl.querySelector(selector);
+        if (!open) { this.render(); return; }
+        this.menuWaiter?.disconnect();
+        this.menuWaiter = new open.ownerDocument.defaultView.MutationObserver(() => {
+          if (open.getAttribute('aria-expanded') === 'true') return;
+          this.menuWaiter.disconnect();
+          this.schedule();
+        });
+        this.menuWaiter.observe(open,{attributes:true,attributeFilter:['aria-expanded']});
       }, 105);
     }
     render() {
       const root = this.containerEl, doc = root.ownerDocument;
-      const previous = root.contains(doc.activeElement) ? doc.activeElement : null;
+      const reopen = this.filtersOpen;
+      const panelFocus = this.details?.contains(doc.activeElement) ? doc.activeElement.closest('[data-rl-key]')?.dataset.rlKey : this.filterKey;
+      const keyboardPreview = this.tip?.keyboard ? this.tip.anchor : null;
+      this.closeFilters();
+      this.hidePreview();
+      const previous = root.contains(doc.activeElement) ? doc.activeElement : keyboardPreview;
       const oldKey = previous?.dataset.rlKey;
       const oldIndex = previous?.closest('.rl-item')?.dataset.index;
       const pane = root.closest('.markdown-preview-view');
@@ -335,12 +389,268 @@ function installResearchList(plugin) {
         let dest = Array.from(root.querySelectorAll('[data-rl-key]')).find(n => n.dataset.rlKey === oldKey);
         if (!dest && oldIndex != null) {
           const remaining = root.querySelectorAll('.rl-item .rl-tick');
-          dest = remaining[Math.min(+oldIndex, remaining.length - 1)] || this.search;
+          dest = remaining[Math.min(+oldIndex, remaining.length - 1)] || this.toggle || this.search;
         }
         dest?.focus({preventScroll:true});
         if (dest && oldKey === 'search') dest.setSelectionRange(previous.selectionStart, previous.selectionEnd);
       }
       if (pane && scroll) pane.scrollTop = scroll;
+      if (reopen) this.openFilters(panelFocus,true);
+    }
+    // The overlay belongs to this window. Keep it out of the scrollable Markdown
+    // block so neither opening it nor reading a long abstract moves the list.
+    portal(cls) {
+      const doc = this.containerEl.ownerDocument;
+      const el = box(doc.body, 'rl-root rl-portal ' + cls);
+      el.style.fontSize = doc.defaultView.getComputedStyle(this.containerEl).fontSize;
+      return el;
+    }
+    cancelHover() {
+      clearTimeout(this.hoverTimer);
+      this.waiting = null;
+    }
+    hidePreview(restore = false, keepQueue = false) {
+      if (!keepQueue) this.cancelHover();
+      clearTimeout(this.leaveTimer);
+      const tip = this.tip;
+      if (!tip) return;
+      this.tip = null;
+      tip.anchor.removeAttribute('aria-describedby');
+      tip.anchor.classList.remove('is-previewing');
+      tip.el.remove();
+      if (restore && tip.anchor.isConnected) tip.anchor.focus({preventScroll:true});
+    }
+    leavePreview() {
+      this.cancelHover();
+      if (!this.tip || this.tip.keyboard) return;
+      clearTimeout(this.leaveTimer);
+      this.leaveTimer = setTimeout(() => this.hidePreview(false,true),180);
+    }
+    bindPaper(anchor,p) {
+      const doc = anchor.ownerDocument;
+      anchor.setAttribute('aria-haspopup','dialog');
+      anchor.setAttribute('aria-keyshortcuts','Space Enter');
+      anchor.onclick = () => this.openPaper(anchor,p);
+      anchor.onpointermove = e => {
+        if (e.buttons || e.pointerType === 'touch' || this.blocked === anchor ||
+            this.filtersOpen || this.tip?.keyboard || doc.querySelector('.ax-reader,.ax-menu')) return;
+        if (this.tip?.anchor === anchor) { clearTimeout(this.leaveTimer); return; }
+        if (this.waiting === anchor && Math.hypot(this.x - e.clientX,this.y - e.clientY) < 5) return;
+        this.cancelHover();
+        this.waiting = anchor;
+        this.x = e.clientX; this.y = e.clientY;
+        this.hoverTimer = setTimeout(() => {
+          this.waiting = null;
+          if (anchor.isConnected && anchor.contains(doc.elementFromPoint(this.x,this.y)) && !this.filtersOpen &&
+              !doc.querySelector('.ax-reader,.ax-menu')) this.showPreview(anchor,p,false);
+        },300);
+      };
+      anchor.onpointerleave = () => {
+        if (this.blocked === anchor) this.blocked = null;
+        if (this.waiting === anchor) this.leavePreview();
+        if (this.tip?.anchor === anchor) this.leavePreview();
+      };
+      anchor.onkeydown = e => {
+        if (e.isComposing || e.altKey || e.metaKey || e.ctrlKey) return;
+        if (e.key === 'Enter' && e.repeat) e.preventDefault();
+        if (e.key !== ' ') return;
+        e.preventDefault(); e.stopPropagation();
+        if (e.repeat) return;
+        if (this.tip?.anchor === anchor && this.tip.keyboard) this.hidePreview(true);
+        else this.showPreview(anchor,p,true);
+      };
+    }
+    openPaper(anchor,p) {
+      this.hidePreview();
+      this.closeFilters();
+      this.blocked = anchor;
+      const key = anchor.dataset.rlKey, doc = anchor.ownerDocument;
+      const fallback = () => {
+        this.blocked = anchor.contains(doc.elementFromPoint(this.x||0,this.y||0)) ? anchor : null;
+        if (!anchor.isConnected && this.containerEl.isConnected) {
+          const same = Array.from(this.containerEl.querySelectorAll('[data-rl-key]')).find(n=>n.dataset.rlKey===key);
+          (same || this.search)?.focus({preventScroll:true});
+        }
+      };
+      atlasRead(plugin,p,anchor,{onCancel:fallback});
+    }
+    showPreview(anchor,p,keyboard) {
+      const doc = anchor.ownerDocument, win = doc.defaultView;
+      doc.dispatchEvent(new win.CustomEvent('atlas-dismiss'));
+      this.hidePreview();
+      const route = this.fixedRoute || this.state.route || many(p.routes)[0];
+      const routeName = this.model.routes.find(r => r.route_id === route)?.name || route;
+      const el = this.portal('rl-preview ' + tone(route));
+      this.tip = {anchor, el, keyboard, width:anchor.offsetWidth};
+      el.id = this.uid + '-preview';
+      el.setAttribute('role',keyboard?'region':'tooltip');
+      el.setAttribute('aria-label',this.short(p) + ' 摘要');
+      el.tabIndex = -1;
+      anchor.classList.add('is-previewing');
+      anchor.setAttribute('aria-describedby',el.id);
+      const header = box(el,'rl-tip-head');
+      const tag = [routeName,p.topic].filter(Boolean).join('　/　');
+      if (tag) span(header,'rl-route',tag);
+      span(header,'rl-tip-status',read(p)?'✓ 已读':'待读');
+      box(el,'rl-tip-title',[p.number != null && number(p),this.short(p)].filter(Boolean).join('  '));
+      const by = [many(p.authors).join('、'),p.venue].filter(Boolean).join(' · ');
+      if (by) box(el,'rl-tip-author',by);
+      const fields = [['方法',p.method],['创新',p.innovation]].filter(([,v])=>v);
+      if (fields.length) {
+        const summary = box(el,'rl-brief');
+        for (const [name,v] of fields) { span(summary,'rl-term',name);span(summary,'',v); }
+      }
+      if (p.zh) box(el,'rl-cn',p.zh);
+      if (p.title && p.title!==p.zh) box(el,'rl-en',p.title);
+      const previous = [], next = [], compared = [];
+      for (const edge of ['reading','method']) {
+        for (const {from,to} of this.model.select({edge,project:this.project,depth:1}).edges) {
+          if (from !== p.path && to !== p.path) continue;
+          const other = this.model.byPath.get(from === p.path ? to : from);
+          if (!other) continue;
+          const group = edge === 'method' ? compared : from === p.path ? next : previous;
+          group.push(this.short(other));
+        }
+      }
+      const links = [['前驱',previous],['接读',next],['对照',compared]].filter(([,v])=>v.length);
+      if (links.length) {
+        const notes = box(el,'rl-relations');
+        for (const [key,items] of links) {span(notes,'rl-term',key);span(notes,'',items.join(' · '));}
+      }
+      el.onpointerenter = () => { clearTimeout(this.leaveTimer); this.cancelHover(); };
+      el.onpointerleave = () => this.leavePreview();
+      el.onkeydown = e => {
+        if (e.isComposing || e.ctrlKey || e.metaKey || e.altKey) return;
+        if ([' ','Tab','Enter'].includes(e.key)) {
+          e.preventDefault(); e.stopPropagation();
+          if (e.repeat) return;
+          if (e.key === 'Enter') this.openPaper(anchor,p);
+          else this.hidePreview(true);
+        }
+      };
+      const bounds = anchor.getBoundingClientRect();
+      const tools = this.tools.getBoundingClientRect();
+      const pane = this.containerEl.closest('.markdown-preview-view')?.getBoundingClientRect();
+      const left = Math.max(10,(pane?.left||0)+8), right = Math.min(win.innerWidth-10,(pane?.right||win.innerWidth)-8);
+      const top = Math.max(10,(pane?.top||0)+8,tools.bottom<=bounds.top+1 ? tools.bottom+5 : 0);
+      const bottom = Math.min(win.innerHeight-10,(pane?.bottom||win.innerHeight)-8);
+      const gap = 7, above = bounds.top - gap - top, below = bottom - bounds.bottom - gap;
+      const up = above > below, room = Math.max(above,below);
+      let x,y;
+      const roomNeeded = keyboard
+        ? Math.min(win.innerHeight-32,parseFloat(el.style.fontSize)*17)
+        : Math.min(240,parseFloat(el.style.fontSize)*8);
+      if (room >= roomNeeded && right - left >= 210) {
+        el.style.maxWidth = (right-left) + 'px';
+        el.style.maxHeight = room + 'px';
+        const aim = keyboard ? bounds.left : this.x - el.offsetWidth * .36;
+        x = Math.max(left,Math.min(aim,right-el.offsetWidth));
+        y = up ? bounds.top - gap - el.offsetHeight : bounds.bottom + gap;
+      } else if (keyboard) {
+        el.style.maxHeight = (win.innerHeight-20) + 'px';
+        x = (win.innerWidth-el.offsetWidth)/2;
+        y = (win.innerHeight-el.offsetHeight)/2;
+      } else {this.hidePreview();return;}
+      el.style.left = Math.round(x) + 'px';
+      el.style.top = Math.round(y) + 'px';
+      el.style.transformOrigin = (keyboard ? 'center' : Math.max(0,Math.min(el.offsetWidth,this.x-x)) + 'px') + (up ? ' bottom' : ' top');
+      if (keyboard) el.focus({preventScroll:true});
+    }
+    closeFilters(restore = false) {
+      if (!this.filtersOpen) return;
+      this.filtersOpen = false;
+      this.details?.remove();
+      this.details = null;
+      this.matchCount = null;
+      this.toggle?.setAttribute('aria-expanded','false');
+      if (restore) this.toggle?.focus({preventScroll:true});
+    }
+    positionFilters() {
+      const el = this.details;
+      if (!el) return;
+      const win = el.ownerDocument.defaultView;
+      const a = this.toggle.getBoundingClientRect(), t = this.tools.getBoundingClientRect();
+      const pane = this.containerEl.closest('.markdown-preview-view')?.getBoundingClientRect();
+      const left = Math.max(8,(pane?.left||0)+8), right = Math.min(win.innerWidth-8,(pane?.right||win.innerWidth)-8);
+      const top = Math.max(8,(pane?.top||0)+8), bottom = Math.min(win.innerHeight-8,(pane?.bottom||win.innerHeight)-8);
+      const below = bottom-t.bottom-6, above = t.top-6-top;
+      const floating = Math.max(above,below) < 180 || right-left < 200 || t.bottom < top || t.top > bottom;
+      const up = !floating && above > below && below < el.scrollHeight;
+      el.style.maxHeight = (floating ? win.innerHeight-20 : up ? above : below) + 'px';
+      el.style.maxWidth = (floating ? win.innerWidth-20 : right-left) + 'px';
+      const x = floating ? (win.innerWidth-el.offsetWidth)/2 : Math.min(right-el.offsetWidth,Math.max(left,t.right-el.offsetWidth));
+      const y = floating ? (win.innerHeight-el.offsetHeight)/2 : up ? t.top-el.offsetHeight-6 : t.bottom+6;
+      el.style.left = Math.round(x) + 'px';
+      el.style.top = Math.round(y) + 'px';
+      el.style.transformOrigin = Math.min(el.offsetWidth,Math.max(0,a.left+a.width/2-x))+'px '+(up ? 'bottom' : 'top');
+      el.style.setProperty('--rl-shift',floating ? '0px' : (up ? 1 : -1) * (a.height/2 + 6) + 'px');
+    }
+    openFilters(focus = '', restoring = false) {
+      const doc = this.containerEl.ownerDocument;
+      const S = this.state, model = this.model;
+      if (!restoring) doc.dispatchEvent(new doc.defaultView.CustomEvent('atlas-dismiss'));
+      this.filtersOpen = true;
+      this.toggle.setAttribute('aria-expanded','true');
+      const details = this.details = this.portal('rl-options');
+      details.id = this.uid + '-more';
+      details.setAttribute('role','dialog');
+      details.setAttribute('aria-label','筛选论文');
+      if (restoring) details.classList.add('rl-restored');
+      const update = key => value => {
+        this.filterKey = key;
+        S[key] = value;
+        if (key === 'project' && value && value !== 'Visual-Agent') S.story = '';
+        if (key === 'story') S.sort = '';
+        if (key === 'status') {
+          this.updateFilters();
+          this.rows();
+        } else this.render();
+        this.showStart();
+        this.positionFilters();
+      };
+      const control = (key,name,items) => {
+        const field = box(details,'rl-field rl-'+key);
+        const label = span(field,'rl-field-name',name);
+        if (key === 'status') this.matchCount = span(label,'rl-match','共 ' + this.visible.length+' 篇');
+        picker(field,key,name,S[key],items,update(key),key==='status');
+      };
+      control('status','阅读状态',[['','全部'],['new','待读'],['read','已读']]);
+      if (!this.fixedProject && model.projects.length)
+        control('project','研究项目',[['','全部项目'],...model.projects.map(p => [p.project_id,text(p)])]);
+      if ((!this.project || this.project==='Visual-Agent') && this.group.some(p=>has(p,'projects','Visual-Agent')))
+        control('story','问题路径',[['','全部路径'],...paths.map(([l],i)=>[String(i),l])]);
+      control('sort','排序',[['',S.story?'路径顺序':'推荐顺序'],['latest','最新发表'],['oldest','最早发表'],['name','按名称']]);
+      const footer=box(details,'rl-footer');
+      button(footer,'rl-clear','clear','重置筛选',()=>{
+        for (const k of Object.keys(S)) S[k]='';
+        this.render();
+        this.showStart();
+        this.positionFilters();
+      });
+      button(footer,'rl-done','done','完成',()=>this.closeFilters(true));
+      details.onkeydown = e => {
+        if (e.isComposing || e.defaultPrevented || doc.querySelector('.ax-menu')) return;
+        if (e.key==='Escape') {
+          e.preventDefault();e.stopPropagation();this.closeFilters(true);
+        } else if (e.key==='Tab') {
+          const buttons = Array.from(details.querySelectorAll('button:not(:disabled),[tabindex="0"]')).filter(n=>n.tabIndex>=0);
+          const next = buttons[e.shiftKey ? buttons.length-1 : 0];
+          if (doc.activeElement===buttons[e.shiftKey ? 0 : buttons.length-1]) {
+            e.preventDefault();next?.focus();
+          }
+        }
+      };
+      this.positionFilters();
+      const target = Array.from(details.querySelectorAll('[data-rl-key]')).find(n=>n.dataset.rlKey===focus);
+      const dest = target?.querySelector('[aria-checked=true]') || target || details.querySelector('[aria-checked=true],button');
+      dest?.focus();
+    }
+    updateFilters() {
+      const S = this.state;
+      const n = [S.status,S.sort,S.project,S.story].filter(Boolean).length;
+      const label = '筛选' + (n ? ' · '+n : '');
+      this.toggle.querySelector('.rl-label').textContent = label;
+      this.toggle.setAttribute('aria-label',label);
     }
     dashboard() {
       const root = this.containerEl, cur = this.current, model = this.model, S = this.state;
@@ -365,6 +675,14 @@ function installResearchList(plugin) {
       const rank = p => ranks.get(md(p.path)) ?? Infinity;
       group.sort((a,b) => rank(a)-rank(b) || orderNo(a)-orderNo(b) || text(a).localeCompare(text(b),'zh'));
       this.group = group;
+      const names = new Map();
+      for (const p of model.papers) names.set(text(p),(names.get(text(p)) || 0)+1);
+      this.short = p => {
+        const name = text(p);
+        if (names.get(name) === 1) return name;
+        const who = String(many(p.authors)[0] || '').replace(/\s*(?:等|et al\.?)\s*$/i,'').trim().split(/\s+/).pop();
+        return name + ' · ' + (who || number(p));
+      };
       const done = group.filter(read).length;
       const meter = box(bar, 'rl-progress');
       const scope = project ? '项目' : routePage ? '路线' : '全库';
@@ -383,18 +701,18 @@ function installResearchList(plugin) {
       const main = box(tools, 'rl-filters');
       const lookup = box(main, 'rl-lookup');
       icon(lookup,'search');
-      const input = this.search = widget(add(lookup,'input','rl-search'), 'search', '搜索论文、作者、主题或编号');
+      const input = this.search = widget(add(lookup,'input','rl-search'), 'search', '搜索论文、作者、方法、主题或编号');
       input.type = 'search';
-      input.placeholder = '搜索论文、作者或主题';
+      input.placeholder = '搜索论文、作者或方法';
       input.value = S.query;
-      input.oncompositionstart = () => { this.composing = true; };
-      input.oncompositionend = () => {
+      input.addEventListener('compositionstart',() => { this.composing = true; });
+      input.addEventListener('compositionend',() => {
         this.composing = false;
         input.oninput();
         if (this.deferred) { this.deferred = false; this.schedule(); }
-      };
-      input.oninput = () => {
-        if (this.composing) return;
+      });
+      input.oninput = e => {
+        if (this.composing || e?.isComposing) return;
         S.query = input.value;
         this.rows();
         this.showStart();
@@ -420,46 +738,20 @@ function installResearchList(plugin) {
       if (!this.fixedRoute && model.routes.length)
         picker(main, 'route', '研究路线', S.route, [['','全部路线'],...model.routes.map(p => [p.route_id,text(p)])],update('route'));
       else main.classList.add('is-fixed');
-      const active = [S.status,S.sort,S.project,S.story].filter(Boolean).length;
-      const toggle = button(main,'rl-toggle','filters','筛选' + (active ? ' · ' + active : ''), () => {
-        this.filtersOpen = !this.filtersOpen;
-        sync();
-      },'sliders-horizontal');
+      const toggle = this.toggle = button(main,'rl-toggle','filters','筛选',
+        () => this.filtersOpen ? this.closeFilters(true) : this.openFilters(),'sliders-horizontal');
+      this.updateFilters();
+      toggle.setAttribute('aria-expanded','false');
+      toggle.setAttribute('aria-haspopup','dialog');
       toggle.setAttribute('aria-description', '项目、阅读状态、问题路径与排序');
       toggle.setAttribute('aria-controls',this.uid + '-more');
-      const graphBtn = this.graphBtn = graph(main, () => {
+      this.graphBtn = graph(main, () => {
         const opts = {mode:'papers', project, route:this.fixedRoute || S.route, story:S.story, paper:''};
         if (S.query.trim() || S.status) opts.subset = this.visible.map(p => p.path);
         return opts;
       });
-      this.graphN = span(graphBtn,'rl-graph-count');
-      const details = box(tools,'rl-options');
-      details.id = this.uid + '-more';
-      const sync = () => {
-        details.hidden = !this.filtersOpen;
-        toggle.setAttribute('aria-expanded',String(this.filtersOpen));
-        tools.classList.toggle('is-expanded',this.filtersOpen);
-      };
-      sync();
-      tools.onkeydown = e => {
-        if (e.key === 'Escape' && this.filtersOpen && !e.isComposing && !this.composing) {
-          e.preventDefault(); e.stopPropagation();
-          this.filtersOpen = false;
-          sync();
-          toggle.focus({preventScroll:true});
-        }
-      };
-      const control = (key, name, items) => {
-        const label = add(details,'label','rl-field');
-        span(label,'rl-field-name',name);
-        picker(label,key,name,S[key],items,update(key));
-      };
-      if (!this.fixedProject && model.projects.length)
-        control('project', '项目', [['','全部项目'],...model.projects.map(p => [p.project_id,text(p)])]);
-      control('status','阅读状态',[['','全部状态'],['new','待读'],['read','已读']]);
-      if ((!project || project === 'Visual-Agent') && group.some(p => has(p,'projects','Visual-Agent')))
-        control('story','问题路径',[['','全部路径'],...paths.map(([l],i) => [String(i),l])]);
-      control('sort','排序',[['',S.story ? '路径顺序' : '推荐顺序'],['latest','最新发表'],['oldest','最早发表'],['name','按名称']]);
+
+
       this.count = box(root, 'rl-count');
       this.list = box(root, 'rl-list');
       this.list.setAttribute('role','list');
@@ -468,11 +760,7 @@ function installResearchList(plugin) {
         if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
         const row = e.target.closest('.rl-item');
         if (!row) return;
-        if (e.key === 'Escape' && row.classList.contains('is-open')) {
-          e.preventDefault(); e.stopPropagation();
-          const b = row.querySelector('.rl-summary');
-          b.click(); b.focus();
-        }
+        if (e.isComposing) return;
         if (!['ArrowUp','ArrowDown'].includes(e.key)) return;
         e.preventDefault();
         const target = e.key === 'ArrowUp' ? row.previousElementSibling : row.nextElementSibling;
@@ -498,13 +786,14 @@ function installResearchList(plugin) {
       if (delta < -2) pane.scrollTop += delta;
     }
     rows() {
+      this.hidePreview();
       const S = this.state, selected = paths[S.story], seq = selected?.[1];
       const words = clean(S.query).split(/\s+/).filter(Boolean);
       const rows = this.group.filter(p => {
         if (!has(p,'routes',S.route)) return false;
         if (seq && (!has(p,'projects','Visual-Agent') || !seq.includes(Number(p.number)))) return false;
         if (S.status && read(p) !== (S.status === 'read')) return false;
-        const haystack = clean([text(p),p.slug,p.authors,p.zh,p.topic,p.title,p.venue,p.paper_id,number(p)].join(' '));
+        const haystack = clean([text(p),p.slug,p.authors,p.zh,p.topic,p.method,p.title,p.venue,p.paper_id,number(p)].join(' '));
         return words.every(w => haystack.includes(w));
       });
       if (seq) rows.sort((a,b) => seq.indexOf(+a.number) - seq.indexOf(+b.number));
@@ -514,7 +803,7 @@ function installResearchList(plugin) {
         rows.sort((a,b) => ((year(a) || sign*Infinity) - (year(b) || sign*Infinity))*sign);
       }
       this.visible = rows;
-      this.graphN.textContent = String(rows.length);
+      if (this.matchCount && this.filtersOpen) this.matchCount.textContent = "共 "+rows.length+" 篇";
       this.graphBtn.disabled = !rows.length;
       const scope = rows.length ? '在关系图谱中查看当前清单的 ' + rows.length + ' 篇论文' : '暂无可查看的论文';
       this.graphBtn.setAttribute('aria-label', scope);
@@ -524,12 +813,13 @@ function installResearchList(plugin) {
       this.next.replaceChildren();
       if (next) {
         const id = routeFor(next);
-        const jump = button(this.next,'rl-continue ' + tone(id),'next','接着读 ' + number(next) + ' ' + text(next),
-          () => openDoc(next, this.source),null,true);
+        const jump = button(this.next,'rl-continue ' + tone(id),'next','接着读 ' + number(next) + ' ' + this.short(next),
+          null,null,true);
+        this.bindPaper(jump,next);
         const words = span(jump,'rl-lead');
         const label = span(words,'rl-lead-label');
         span(label,'rl-lead-route',[selected?.[0],routeNames.get(id) || id,next.topic].filter(Boolean).join('  /  '));
-        span(words,'rl-lead-name','接着读  ' + number(next) + '  ' + text(next));
+        span(words,'rl-lead-name','接着读  ' + number(next) + '  ' + this.short(next));
         const brief = next.method || next.zh || next.title;
         if (brief) span(words,'rl-lead-method',brief);
         const arrow = span(jump,'rl-open');
@@ -572,53 +862,12 @@ function installResearchList(plugin) {
         item.setAttribute('role','listitem');
         item.dataset.index = i;
         checkbox(item,p);
-        const jump = button(item, 'rl-paper','paper:' + p.path,'打开论文卡 ' + text(p),
-          () => openDoc(p,this.source),null,true);
-        jump.setAttribute('aria-description',p.zh || p.title || text(p));
-        span(jump,'rl-number',number(p));
-        const body = span(jump,'rl-main');
-        const top = span(body,'rl-topic');
-        span(top,'rl-name',text(p));
-        if (p.topic) span(top,'rl-subject',p.topic);
-        const detail = span(body,'rl-detail');
-        if (id) span(detail,'rl-route',routeNames.get(id) || id);
-        span(detail,'rl-byline',[many(p.authors).join('、'),p.venue].filter(Boolean).join(' · '));
-        const links = box(item,'rl-links');
-        for (const [field, lang] of [['pdf_zh','中文'], ['pdf_en','英文']]) {
-          const src = pathOf(many(p[field])[0]);
-          const file = src && app.metadataCache.getFirstLinkpathDest(src,p.path);
-          if (file) {
-            const b = button(links,'rl-link',field + ':' + p.path,lang + ' PDF',() => openDoc(file,p.path));
-            b.setAttribute('aria-label',text(p) + ' ' + lang + ' PDF');
-          } else span(links,'rl-missing',lang === '中文' ? '中文待恢复' : '原文待下载');
-        }
-        if (!(p.method || p.innovation || p.zh || p.title)) return;
-        const label = p.method || p.innovation ? '摘要' : '题名';
-        const show = button(links,'rl-summary','summary:' + p.path,label,() => {
-          if (this.previews.has(p.path)) this.previews.delete(p.path);
-          else this.previews.add(p.path);
-          updatePreview();
-        });
-        icon(show,'chevron-down');
-        show.setAttribute('aria-label',text(p) + ' ' + label);
-        const preview = box(item,'rl-preview');
-        preview.id = this.uid + '-preview-' + i;
-        show.setAttribute('aria-controls',preview.id);
-        if (p.zh) box(preview,'rl-cn',p.zh);
-        if (p.title) box(preview,'rl-en',p.title);
-        for (const [field,title] of [['method','方法'],['innovation','创新']]) {
-          if (!p[field]) continue;
-          const row = box(preview,'rl-brief');
-          span(row,'rl-brief-key',title);
-          span(row,'',p[field]);
-        }
-        const updatePreview = () => {
-          const open = this.previews.has(p.path);
-          show.setAttribute('aria-expanded',String(open));
-          item.classList.toggle('is-open',open);
-          preview.hidden = !open;
-        };
-        updatePreview();
+        const name = this.short(p), method = p.method || p.topic || p.zh || p.title;
+        const jump = button(item,'rl-paper','paper:'+p.path,'选择阅读版本 ' + name,null,null,true);
+        jump.setAttribute('aria-description',[method,'空格预览，Enter 选择阅读版本'].filter(Boolean).join('。'));
+        span(jump,'rl-name',name);
+        if (method && name !== method) span(jump,'rl-method',method);
+        this.bindPaper(jump,p);
       });
     }
   }
@@ -634,6 +883,277 @@ function installResearchList(plugin) {
     pending.clear();
     mounted.clear();
   });
+}
+
+// One floating surface per Obsidian window. Only keep state while mounted.
+const axSurfaces = new Map();
+let axSerial=0;
+function axChild(parent,tag,cls,txt){
+  const el=parent.ownerDocument.createElement(tag);
+  el.className=cls;
+  if(tag==='button')el.type='button';
+  if(txt!=null)el.textContent=txt;
+  parent.appendChild(el);
+  return el;
+}
+function axIcon(parent,id){
+  const item=axChild(parent,'span','ax-icon');
+  item.setAttribute('aria-hidden','true');
+  setIcon(item,id);
+}
+function axStop(ev){ev.preventDefault();ev.stopImmediatePropagation();}
+function axFocus(node){
+  if(!node?.isConnected)return;
+  node.focus({preventScroll:true});
+  const panel=node.closest('.ax-panel');
+  if(panel&&panel.scrollHeight>panel.clientHeight)node.scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'});
+}
+function axStart(doc,type,owner){
+  const win=doc.defaultView, old=axSurfaces.get(doc);
+  if(old?.type==='reader' && !old.leaving)return;
+  old?.dispose();
+  doc.dispatchEvent(new win.CustomEvent('atlas-dismiss'));
+  const ac=new win.AbortController();
+  const layer=axChild(doc.body,type==='reader'?'dialog':'div','ax-'+type);
+  const state={type,owner,layer,win,
+    listen(el,key,fn,capture=false){el.addEventListener(key,fn,{capture,signal:ac.signal});},
+    dispose(){
+      if(state.disposed)return;
+      state.disposed=true;
+      ac.abort();
+      state.cleanup?.();
+      if(layer.open)layer.close();
+      layer.remove();
+      if(axSurfaces.get(doc)===state)axSurfaces.delete(doc);
+    }
+  };
+  state.listen(win,'pagehide',()=>state.dispose());
+  axSurfaces.set(doc,state);
+  return state;
+}
+function atlasCleanup(plugin){
+  for(const s of axSurfaces.values())if(!s.owner||s.owner===plugin)s.dispose();
+}
+function axSimple(doc){
+  return doc.body.classList.contains('atlas-simple') || doc.defaultView.matchMedia(
+    '(prefers-reduced-motion: reduce), (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active)').matches;
+}
+function axMotion(el,rect,reverse=false){
+  if(!el.animate || axSimple(el.ownerDocument))return;
+  const r=el.getBoundingClientRect();
+  const dx=rect?rect.left+rect.width/2-r.left-r.width/2:0;
+  const dy=rect?rect.top+rect.height/2-r.top-r.height/2:8;
+  const start='translate('+dx+'px,'+dy+'px) scale(.64,.46)';
+  const frames=[{opacity:0,transform:start},{opacity:1,transform:'none'}];
+  return el.animate(reverse?frames.reverse():frames,{
+    duration:reverse?155:270,easing:reverse?'cubic-bezier(.35,0,.85,.45)':'cubic-bezier(.18,.88,.24,1.04)',fill:reverse?'both':'backwards'});
+}
+// Resolve only the linked version. Never silently select a namesake after a rename.
+function axVersion(app,p,key){
+  const ref=Array.isArray(p[key])?p[key][0]:p[key];
+  const path=String(ref?.path||ref||'').trim().replace(/^!?\[\[/,'').split(/[|#\]]/)[0].trim();
+  if(!path)return;
+  const file=app.metadataCache.getFirstLinkpathDest(path,p.path);
+  if(!file||!file.path.toLowerCase().endsWith('.pdf'))return;
+  if(path.includes('/')&&!path.startsWith('.')&&file.path!==path&&file.path!==path+'.pdf')return;
+  return file;
+}
+// Only the tiny, local PDF++ reference may need validation, never the PDF content.
+async function axProxyCheck(app,file){
+  if(!(file.stat?.size>0&&file.stat.size<300)||!file.path.startsWith('References/'))return;
+  const link=(await app.vault.read(file)).trim();
+  if(!link.startsWith('file:///'))throw Error();
+  if(app.plugins?.enabledPlugins?.has && !app.plugins.enabledPlugins.has('pdf-plus'))return '请启用 PDF++ 后重试，或打开论文卡。';
+  if(typeof require==='function'&&typeof process!=='undefined'&&process.versions?.node){
+    const url=new URL(link);
+    if(url.hostname||url.pathname.startsWith('//'))throw Error();
+    const path=require('url').fileURLToPath(url);
+    if(!/\.pdf$/i.test(path)||!(await require('fs').promises.stat(path)).isFile())throw Error();
+  }
+}
+function atlasRead(plugin,p,anchor,options={}){
+  const {app}=plugin;
+  const doc=anchor?.ownerDocument||app.workspace.activeLeaf?.view?.containerEl?.ownerDocument||document;
+  const origin=anchor||doc.activeElement;
+  const bounds=options.rect||anchor?.getBoundingClientRect();
+  const state=axStart(doc,'reader',plugin);
+  if(!state)return false;
+  const {layer,win}=state;
+  const panel=axChild(layer,'div','ax-panel');
+  const close=axChild(panel,'button','ax-close');
+  close.setAttribute('aria-label','取消');axIcon(close,'x');
+  const title=axChild(panel,'div','ax-title',p.name||p.file?.basename||p.title||p.path);
+  title.id='ax-title-'+(++axSerial);layer.setAttribute('aria-labelledby',title.id);
+  if(p.zh||p.title)axChild(panel,'div','ax-sub',p.zh||p.title);
+  const group=axChild(panel,'div','ax-languages');
+  const fileButtons=[];
+  let busy=false;
+  for(const [key,name,empty] of [['pdf_zh','中文译文','中文待恢复'],['pdf_en','英文原文','原文待下载']]){
+    const file=axVersion(app,p,key);
+    const item=axChild(group,'button','ax-version',file?name:empty);
+    item.dataset.version=key;
+    item.disabled=!file;
+    item.onclick=()=>open(item,key,file?.path);
+    fileButtons.push(item);
+  }
+  const card=axChild(panel,'button','ax-card','打开论文卡');axIcon(card,'arrow-up-right');
+  const msg=axChild(panel,'div','ax-error');msg.setAttribute('role','status');
+  const enabled=()=>[...fileButtons,card,close].filter(b=>!b.disabled);
+  function cancel(){
+    if(busy||state.leaving)return;
+    state.leaving=true;
+    const finish=()=>{
+      if(!layer.isConnected)return;
+      state.dispose();axFocus(origin);options.onCancel?.();
+    };
+    const fx=axMotion(panel,bounds,true);
+    if(fx){layer.classList.add('ax-leaving');fx.finished.then(finish,finish);}
+    else finish();
+  }
+  async function open(button,key,expected){
+    if(busy||state.leaving||button.disabled)return;
+    busy=true;msg.textContent='';
+    layer.setAttribute('aria-busy','true');
+    try{
+      const live=app.vault.getAbstractFileByPath?.(p.path);
+      if(app.vault.getAbstractFileByPath && (!live||(p.file&&live!==p.file)))throw Error();
+      let dest=p.path;
+      if(key){
+        const record=live && app.metadataCache.getFileCache?.(live)?.frontmatter;
+        const file=axVersion(app,record?{...record,path:p.path}:p,key);
+        if(!file||file.path!==expected)throw Error();
+        const issue=await axProxyCheck(app,file);
+        if(issue){msg.textContent=issue;return;}
+        dest=file.path;
+      }
+      if(!layer.isConnected)return;
+      await app.workspace.openLinkText(dest,p.path,true);
+      plugin.lastPaper=p.path;
+      state.dispose();
+      options.onOpen?.(dest);
+    }catch{
+      msg.textContent=key?'未能打开此版本，请检查 PDF 路径后重试，或打开论文卡。':'论文卡已移动或无法打开，请返回后重试。';
+      axFocus(button);
+    }finally{busy=false;layer.removeAttribute('aria-busy');}
+  }
+  close.onclick=cancel;card.onclick=()=>open(card);
+  layer.oncancel=e=>{axStop(e);cancel();};
+  layer.onclick=e=>{if(e.target===layer)cancel();};
+  state.listen(win,'keydown',e=>{
+    if(e.isComposing)return;
+    const keys=['Escape','ArrowLeft','ArrowRight','Tab','Enter',' '];
+    if(!keys.includes(e.key))return;
+    axStop(e);
+    if(state.leaving||busy)return;
+    const items=enabled(),cur=doc.activeElement;
+    if(e.key==='Escape')return cancel();
+    if(e.key==='Enter'||e.key===' '){if(!e.repeat&&items.includes(cur))cur.click();return;}
+    if(e.key==='Tab')return axFocus(items[(items.indexOf(cur)+(e.shiftKey?-1:1)+items.length)%items.length]);
+    const choices=fileButtons.filter(b=>!b.disabled);
+    axFocus(choices[e.key==='ArrowLeft'?0:choices.length-1]||card);
+  },true);
+  enabled()[0].autofocus=true;
+  layer.showModal();axFocus(enabled()[0]);
+  axMotion(panel,bounds);
+  return true;
+}
+
+function atlasPicker(parent,{label,value,options,change,segmented=false}){
+  const doc=parent.ownerDocument, total=options.length;
+  let idx=Math.max(0,options.findIndex(pair=>String(pair[0])===String(value)));
+  const host=axChild(parent,segmented?'div':'button',segmented?'ax-segments':'ax-picker');
+  host.setAttribute('aria-label',label);
+  function select(next){
+    if(idx===next||!options[next])return;
+    idx=next;sync();change(options[next][0]);
+  }
+  const controls=[];
+  let sync;
+  if(segmented){
+    host.setAttribute('role','radiogroup');
+    host.tabIndex=-1;
+    const thumb=axChild(host,'div','ax-thumb');thumb.setAttribute('aria-hidden','true');
+    host.style.setProperty('--ax-count',String(Math.max(1,total)));
+    options.forEach(([,name],i)=>{
+      const b=axChild(host,'button','ax-segment',name);
+      b.setAttribute('role','radio');
+      b.onclick=()=>select(i);
+      controls.push(b);
+    });
+    sync=()=>{
+      host.style.setProperty('--ax-selected',idx);
+      controls.forEach((b,i)=>{
+        b.setAttribute('aria-checked',String(i===idx));b.tabIndex=i===idx?0:-1;
+      });
+    };
+    host.onfocus=()=>axFocus(controls[idx]);
+    host.onkeydown=e=>{
+      const step={ArrowRight:1,ArrowLeft:-1,ArrowUp:-1,ArrowDown:1,Home:-idx,End:total-1-idx}[e.key];
+      if(step==null||e.isComposing||!total)return;
+      axStop(e);
+      const n=(idx+step+total)%total;
+      axFocus(controls[n]);select(n);
+    };
+  }else{
+    const text=axChild(host,'span','ax-current');axIcon(host,'chevron-down');
+    host.setAttribute('aria-haspopup','menu');host.setAttribute('aria-expanded','false');
+    host.disabled=!total;
+    sync=()=>{
+      text.textContent=options[idx]?.[1]||'暂无选项';
+      host.setAttribute('aria-label',label+'，'+text.textContent);host.title=text.textContent;
+    };
+    const show=()=>{
+      if(host.disabled)return;
+      if(host.getAttribute('aria-expanded')==='true')return axSurfaces.get(doc)?.dispose();
+      const s=axStart(doc,'menu');
+      if(!s)return;
+      const {layer,win}=s;
+      layer.id='ax-menu-'+(++axSerial);
+      host.setAttribute('aria-controls',layer.id);host.setAttribute('aria-expanded','true');
+      layer.setAttribute('role','menu');layer.setAttribute('aria-label',label);
+      let cursor=idx;
+      const items=options.map(([,name],i)=>{
+        const b=axChild(layer,'button','ax-option');
+        b.setAttribute('role','menuitemradio');b.setAttribute('aria-checked',String(i===idx));
+        b.tabIndex=-1;axIcon(b,'check');axChild(b,'span','',name);
+        b.onclick=()=>{s.dispose();axFocus(host);select(i);};
+        return b;
+      });
+      function move(i){
+        cursor=(i+total)%total;
+        const b=items[cursor];axFocus(b);b.scrollIntoView({block:'nearest'});
+      }
+      const r=host.getBoundingClientRect();
+      const margin=10;
+      layer.style.minWidth=Math.min(win.innerWidth-2*margin,Math.max(186,r.width))+'px';
+      const w=layer.offsetWidth;
+      const topSpace=r.top-16, bottomSpace=win.innerHeight-r.bottom-16;
+      const up=bottomSpace<layer.offsetHeight&&topSpace>bottomSpace;
+      layer.style.maxHeight=Math.min(win.innerHeight-20,Math.max(130,up?topSpace:bottomSpace))+'px';
+      const h=layer.offsetHeight;
+      layer.style.left=Math.max(margin,Math.min(r.right-w,win.innerWidth-margin-w))+'px';
+      layer.style.top=Math.max(margin,Math.min(up?r.top-6-h:r.bottom+6,win.innerHeight-margin-h))+'px';
+      s.cleanup=()=>{host.setAttribute('aria-expanded','false');host.removeAttribute('aria-controls');observer.disconnect();};
+      const observer=new win.MutationObserver(()=>{if(!host.isConnected||!host.getClientRects().length)s.dispose();});
+      observer.observe(doc.body,{childList:true,subtree:true});
+      s.listen(win,'pointerdown',ev=>{if(!layer.contains(ev.target)&&!host.contains(ev.target))s.dispose();},true);
+      s.listen(win,'resize',()=>{s.dispose();axFocus(host);});
+      s.listen(win,'scroll',e=>{if(!e.target?.nodeType||!layer.contains(e.target))s.dispose();},true);
+      s.listen(win,'keydown',ev=>{
+        if(ev.isComposing)return;
+        if(ev.key==='Tab'){s.dispose();axFocus(host);return;}
+        if(ev.key==='Escape'){axStop(ev);s.dispose();axFocus(host);return;}
+        const index={ArrowDown:cursor+1,ArrowUp:cursor-1,Home:0,End:total-1}[ev.key];
+        if(index!=null){axStop(ev);move(index);}
+        if(ev.key==='Enter'||ev.key===' '){axStop(ev);if(!ev.repeat)items[cursor].click();}
+      },true);
+      move(idx);axMotion(layer,r);
+    };
+    host.onclick=show;
+    host.onkeydown=e=>{if(!e.isComposing&&['ArrowUp','ArrowDown'].includes(e.key)){axStop(e);show();}};
+  }
+  sync();
+  return host;
 }
 
 // Instance-level adapter. The core Graph view owns nodes, links, its force
@@ -704,7 +1224,13 @@ class NativeResearch {
     this.tip=rgEl(this.root,'div','rg-tip');this.tip.hidden=true;
     this.tip.setAttribute('role','tooltip');
     this.startNavigator();
+    this.root.tabIndex=-1;
     this.stop=new this.win.AbortController();
+    const bind=(el,name,cb)=>el.addEventListener(name,cb,{signal:this.stop.signal});
+    bind(this.tip,'pointerenter',()=>{this.overTip=true;this.win.clearTimeout(this.hideTimer);this.hideTimer=null;});
+    bind(this.tip,'pointerleave',()=>{this.overTip=false;this.signature='';this.wake();});
+    bind(this.host.ownerDocument,'atlas-dismiss',()=>this.hidePreview(true));
+    bind(this.win,'blur',()=>this.hidePreview(true));
     this.solid=this.win.matchMedia('(prefers-contrast: more), (forced-colors: active), (prefers-reduced-transparency: reduce)');
     this.solid.addEventListener('change',()=>{this.signature='';this.wake();},{signal:this.stop.signal});
     // Obsidian can leave keyboard focus on a toolbar button while the pointer
@@ -712,13 +1238,23 @@ class NativeResearch {
     this.win.addEventListener('keydown',ev=>{
       if(ev.key!=='Escape'||ev.isComposing||this.gone||!this.shown||this.tip.hidden||
         this.app.workspace.activeLeaf?.view!==this.view)return;
-      this.dismissed=this.shown.path;this.shown=null;this.tip.hidden=true;
+      this.hidePreview(true);
       this.signature='';this.wake();
     },{capture:true,passive:true,signal:this.stop.signal});
     this.onInput=ev=>{
       if(!this.root.contains(ev.target)){
+        if(ev.type==='pointermove'||ev.type==='pointerdown'){
+          this.lastPoint=[ev.clientX,ev.clientY];
+          if(this.suppressedAt&&Math.hypot(ev.clientX-this.suppressedAt[0],ev.clientY-this.suppressedAt[1])>12){
+            this.suppressedAt=null;this.dismissed=null;this.signature='';
+          }
+        }
+        if(ev.type==='pointerleave'){this.suppressedAt=null;this.dismissed=null;}
         if(ev.type==='keydown'&&ev.key==='Escape'&&this.shown){
           this.dismissed=this.shown.path;this.signature='';
+        }
+        if(ev.type==='wheel'||ev.type==='pointerdown'||ev.buttons){
+          this.hidePreview(true);
         }
         if(ev.type==='pointerdown'){
           if(!this.browseEl.hidden)this.stopBrowse(false);
@@ -733,9 +1269,75 @@ class NativeResearch {
     this.resize=new this.win.ResizeObserver(()=>this.adapt());this.resize.observe(this.host);
     if(this.engine.controlsEl)this.resize.observe(this.engine.controlsEl);
     r.setData=this.wrap;
+    this.hookClick();
     this.update(true);return true;
   }
+  // The renderer decides when a drag is a click. Never capture canvas gestures.
+  hookClick(){
+    const r=this.r,self=this,original=r.onNodeClick;
+    if(typeof original!=='function')return;
+    this.nativeClick=original;this.ownClick=Object.hasOwn(r,'onNodeClick');
+    // On a fast release beyond the canvas the host can still call onNodeClick.
+    // Passively measure the gesture. Never cancel pointer events or take capture.
+    const listen=(el,name,fn)=>el.addEventListener(name,fn,{capture:true,passive:true,signal:this.stop.signal});
+    listen(this.host,'pointerdown',e=>{
+      this.gesture=this.s.mode==='papers'&&e.button===0&&!this.root.contains(e.target)
+        ?{id:e.pointerId,x:e.clientX,y:e.clientY,moved:false}:null;
+    });
+    const track=e=>{
+      const g=this.gesture;
+      if(!g||g.id!==e.pointerId)return;
+      if(Math.hypot(e.clientX-g.x,e.clientY-g.y)>5)g.moved=true;
+      if(e.type==='pointerup'||e.type==='pointercancel'){
+        if(e.type==='pointercancel')g.moved=true;
+        this.win.clearTimeout(this.gestureEnd);
+        this.gestureEnd=this.win.setTimeout(()=>{if(this.gesture===g)this.gesture=null;},0);
+      }
+    };
+    listen(this.win,'pointermove',track);listen(this.win,'pointerup',track);listen(this.win,'pointercancel',track);
+    this.clickWrap=function(event,id,...rest){
+      const e=event?.nativeEvent||event?.originalEvent||event;
+      if(!self.gone&&!self.failed&&self.s.mode==='papers'&&self.ids?.has(id)&&
+         e&&(e.button==null||e.button===0)&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!e.shiftKey&&!e.defaultPrevented&&
+         self.model?.byPath.get(id)?.kind==='paper'){
+        const g=self.gesture;
+        if(g&&(g.moved||Math.hypot(e.clientX-g.x,e.clientY-g.y)>5))return;
+        if(e.type==='pointerup'&&Number.isFinite(e.clientX)){
+          const area=self.host.getBoundingClientRect();
+          if(e.clientX<area.left||e.clientY<area.top||e.clientX>=area.right||e.clientY>=area.bottom)return;
+        }
+        if(self.readNode(id,false))return;
+      }
+      return original.apply(this,arguments);
+    };
+    try{r.onNodeClick=this.clickWrap;}catch{this.clickWrap=null;}
+  }
+  unhookClick(){
+    if(!this.clickWrap||this.r.onNodeClick!==this.clickWrap)return;
+    if(this.ownClick)this.r.onNodeClick=this.nativeClick;
+    else delete this.r.onNodeClick;
+  }
+  readNode(id,keyboard){
+    const record=this.model.byPath.get(id);
+    if(record?.kind!=='paper'||this.s.mode!=='papers')return false;
+    const doc=this.host.ownerDocument;
+    if(doc.querySelector('.ax-reader[open]'))return true;
+    const trigger=keyboard?(doc.activeElement===this.query?this.query:this.openButton):this.root;
+    const n=!keyboard&&this.r.nodes.find(node=>node.id===id);
+    let rect;
+    if(n){
+      const box=this.host.getBoundingClientRect(),d=this.dimensions().d;
+      rect={left:box.left+(n.x*this.r.scale+this.r.panX)/d-6,top:box.top+(n.y*this.r.scale+this.r.panY)/d-6,width:12,height:12};
+    }
+    this.noAuto=true;this.win.clearTimeout(this.fitLater);
+    this.hidePreview(true);
+    return atlasRead(this.plugin,record,trigger,{rect,
+      onOpen:()=>{if(!this.gone)this.stopBrowse(false);},
+      onCancel:()=>{if(!this.gone){this.dismissed=id;this.suppressedAt=this.lastPoint;this.signature='';this.wake();}}
+    });
+  }
   fallback(err){
+    this.unhookClick();
     this.s.mode='raw';this.clearLabels();this.clearMarks();this.root?.remove();
     console.warn('Research Atlas: reverting to core graph.',err);
     if(!this.failed){this.failed=true;new Notice('当前版本的图谱接口不兼容，已恢复原生关系图谱。');}
@@ -873,12 +1475,23 @@ class NativeResearch {
     },210);
   }
   choose(opts) {
+    if(this.expanded&&!opts.mode)this.filterChanged=true;
     if(opts.mode==='materials' && !opts.paper && this.plugin.lastPaper)opts.paper=this.plugin.lastPaper;
     if(opts.mode&&opts.mode!==this.s.mode)this.expanded=false;
     if('project' in opts&&!('subset'in opts))opts.subset=null;
     if(!('focus' in opts)&&['route','story','project','subset','mode'].some(k=>k in opts))opts.focus='';
+    const active='.rg-tabs [aria-pressed=true]';
+    const from=opts.mode&&this.root.querySelector(active)?.getBoundingClientRect();
     const prev=this.focusKey();this.stopBrowse(false);
     Object.assign(this.s,opts);this.update(true);this.restoreKey(prev);
+    const b=from&&this.root.querySelector(active);
+    if(b&&!this.reduced()&&!this.solid.matches&&!this.host.ownerDocument.body.classList.contains('atlas-simple')){
+      const to=b.getBoundingClientRect(),dx=from.left-to.left;
+      if(dx&&Math.abs(from.top-to.top)<4&&b.animate){
+        b.animate([{transform:'translateX('+dx+'px) scaleX(.94)'},{transform:'translateX('+dx*.19+'px) scaleX(1.1)',offset:.52},{transform:'none'}],
+          {duration:265,easing:'cubic-bezier(.23,.74,.26,1)',pseudoElement:'::before'});
+      }
+    }
   }
   toolbar(){
     const bar=this.chrome,s=this.s,m=this.model;bar.replaceChildren();
@@ -907,20 +1520,18 @@ class NativeResearch {
     const menus=this.menus=rgEl(bar,'div','rg-filters rg-glass');
     menus.hidden=!this.expanded;
     const picker=(label,key,pairs)=>{
-      const wrap=rgEl(menus,'label','rg-field');
+      const wrap=rgEl(menus,'div','rg-field');
       rgEl(wrap,'span','',label);
-      const el=rgEl(wrap,'select','rg-choose');
-      el.setAttribute('aria-label',label);
-      for(const [value,name] of pairs)rgEl(el,'option','',name).value=value;
-      el.value=String(s[key]);
-      el.onchange=()=>{
-        const params={[key]:key==='depth'?+el.value:el.value};
+      const segmented=key==='edge'||key==='depth';
+      const el=atlasPicker(wrap,{label,value:s[key],options:pairs,segmented,change:value=>{
+        const params={[key]:key==='depth'?Number(value):String(value)};
         if(key==='project'||key==='route')params.story='';
-        if(key==='project')params.route='';
-        if(key==='story')params.route='';
-        if(key==='paper')this.plugin.lastPaper=el.value;
+        if(key==='project'||key==='story')params.route='';
+        if(key==='paper')this.plugin.lastPaper=value;
         this.choose(params);
-      };
+      }});
+      el.dataset.focusKey='filter:'+key;
+      for(const btn of el.querySelectorAll('[role=radio]'))btn.dataset.focusKey=el.dataset.focusKey;
     };
     if(s.mode==='materials'){
       picker('所属论文','paper',m.papers.map(p=>[p.path,rgLabel(p)]));
@@ -933,7 +1544,7 @@ class NativeResearch {
       }
       if(s.project)picker('跨项目范围','depth',[[0,'仅本项目'],[1,'外部一层'],[2,'外部两层']]);
     }
-    rgBtn(menus,'收起筛选',()=>{this.showFilters(false);this.filterButton?.focus();},'chevron-up');
+    rgBtn(menus,'完成',()=>{this.showFilters(false);this.filterButton?.focus();}).classList.add('rg-done');
     const chips=rgEl(bar,'div','rg-scopes');
     const chip=(t,opts)=>{
       const b=rgBtn(chips,'清除'+t,()=>this.choose(opts),'x');
@@ -955,7 +1566,19 @@ class NativeResearch {
   showFilters(open){
     if(open)this.stopBrowse(false);
     this.expanded=!!open;this.menus.hidden=!open;
-    if(open&&this.root.classList.contains('rg-compact'))this.menus.querySelector('select')?.focus({preventScroll:true});
+    if(open){
+      this.hidePreview(true);
+      this.menus.querySelector('.ax-picker,.ax-segments')?.focus({preventScroll:true});
+      if(!this.reduced()&&!this.solid.matches&&!this.host.ownerDocument.body.classList.contains('atlas-simple'))
+        this.menus.animate?.([{opacity:.6,transform:'translateY(-7px) scale(.955,.9)'},{opacity:1,transform:'none'}],{duration:205,easing:'cubic-bezier(.17,.81,.23,1)'});
+    }
+    if(!open&&this.filterChanged){
+      this.filterChanged=false;
+      if(!this.noAuto&&!this.reduced()){
+        this.win.clearTimeout(this.fitLater);
+        this.fitLater=this.win.setTimeout(()=>{if(!this.gone&&!this.noAuto&&this.s.mode!=='raw')this.fit(true);},250);
+      }
+    }
     this.filterButton?.setAttribute('aria-expanded',String(!!open));
     this.signature='';this.wake();
   }
@@ -1020,7 +1643,7 @@ class NativeResearch {
     field.onkeydown=e=>{
       if(e.isComposing||!['ArrowUp','ArrowDown','Enter'].includes(e.key))return;
       e.preventDefault();e.stopPropagation();
-      if(e.key==='Enter')this.openNode();else this.stepNode(e.key==='ArrowUp'?-1:1);
+      if(e.key==='Enter'){if(!e.repeat)this.openNode();}else this.stepNode(e.key==='ArrowUp'?-1:1);
     };
     this.root.addEventListener('keydown',e=>{
       if(e.key==='Escape'&&!e.isComposing){
@@ -1062,6 +1685,8 @@ class NativeResearch {
     this.pinned=o?.path||null;
     this.navState.textContent=count?(this.cursor+1)+' / '+count+' 个节点':'未找到节点';
     this.openButton.disabled=!count;
+    this.openButton.textContent=this.s.mode==='papers'?'选择版本':'打开节点';
+    this.openButton.setAttribute('aria-label',this.openButton.textContent);
     this.focusBtn.hidden=this.s.mode!=='papers'||!count;
     this.focusBtn.textContent=o&&o.path===this.s.focus?'退出聚焦':'只看直接关联';
     this.focusBtn.setAttribute('aria-label',this.focusBtn.textContent);
@@ -1075,6 +1700,7 @@ class NativeResearch {
   }
   openNode(){
     const id=this.pinned;if(!id||!this.ids.has(id))return;
+    if(this.readNode(id,true))return;
     this.stopBrowse(true);
     this.app.workspace.openLinkText(id,'',true);
   }
@@ -1091,7 +1717,7 @@ class NativeResearch {
     let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;
     for(const n of r.nodes){x0=Math.min(n.x,x0);x1=Math.max(n.x,x1);y0=Math.min(n.y,y0);y1=Math.max(n.y,y1);}
     const c=this.box(this.chrome),panel=this.panel();
-    const bottom=this.legend.offsetHeight+73;
+    const bottom=(this.legend.offsetHeight||64)+73;
     const pad=Math.min(h*.36,(c?.y||10)+(c?.h||0)+26);
     const dx=Math.max(1,x1-x0),dy=Math.max(1,y1-y0);
     // The core graph may live in a narrow split next to PDF++. Fit to the
@@ -1119,14 +1745,19 @@ class NativeResearch {
     const title=rgEl(box,'div','rg-title');
     if(paper&&record.number!=null)rgEl(title,'span','rg-no',String(record.number).padStart(2,'0'));
     rgEl(title,'strong','rg-name',rgLabel(record).replace(paper&&record.number!=null ? /^\d+\s+/u : /$^/,''));
-    if(paper)rgEl(box,'div','rg-meta',[record.venue,record.topic].filter(Boolean).join('  ·  '));
+    if(paper){
+      const by=[rgMany(record.authors).join('、'),record.venue].filter(Boolean).join('  ·  ');
+      if(by)rgEl(box,'div','rg-meta',by);
+      if(record.zh&&record.zh!==record.name)rgEl(box,'div','rg-fulltitle',record.zh);
+      if(record.title&&record.title!==record.zh)rgEl(box,'div','rg-en',record.title);
+    }
     const line=(what,body)=>{
       if(!body)return;
       const p=rgEl(box,'div','rg-sum');if(what)rgEl(p,'b','',what);rgEl(p,'span','',body);
     };
     if(paper){
-      if(record.method)line('方法',record.method);
-      else line('题名',record.zh||record.title);
+      if(record.method||record.topic)line('方法',record.method||record.topic);
+      else if(!record.zh&&!record.title)line('题名',record.name);
       line('创新',record.innovation);
       const rows=[[],[],[]];
       for(const e of this.edges){
@@ -1160,12 +1791,39 @@ class NativeResearch {
       }
     }
   }
+  hidePreview(suppress=false){
+    this.win.clearTimeout(this.hoverTimer);this.win.clearTimeout(this.hideTimer);
+    if(suppress)this.suppressedAt=this.lastPoint;
+    if(suppress)this.dismissed=this.shown?.path||this.waiting||this.dismissed;
+    this.overTip=false;this.waiting=null;this.hideTimer=this.hoverTimer=null;
+    this.tip.hidden=true;this.shown=null;
+  }
   preview(record,x,y,w,h,points){
     const box=this.tip;
-    if(!record||!this.browseEl.hidden||this.expanded||this.dismissed===record.path){
-      if(!record)this.dismissed=null;
-      box.hidden=true;this.shown=null;return;
+    if(!this.browseEl.hidden||this.expanded||this.r.dragNode||this.r.panning){
+      this.hidePreview();return;
     }
+    if(this.overTip&&this.shown)return;
+    if(!record||this.dismissed===record.path){
+      if(!record&&!this.suppressedAt)this.dismissed=null;
+      this.win.clearTimeout(this.hoverTimer);this.hoverTimer=null;this.waiting=null;
+      if(this.shown&&!this.hideTimer)this.hideTimer=this.win.setTimeout(()=>{
+        if(!this.overTip)this.hidePreview();
+      },180);
+      return;
+    }
+    this.dismissed=null;
+    this.win.clearTimeout(this.hideTimer);this.hideTimer=null;
+    if(this.waiting!==record.path&&this.shown!==record){
+      this.hidePreview();
+      if(this.host.ownerDocument.querySelector('.ax-reader[open],.ax-menu'))return;
+      this.waiting=record.path;
+      this.hoverTimer=this.win.setTimeout(()=>{this.hoverTimer=null;this.signature='';this.wake();},295);
+      return;
+    }
+    if(this.hoverTimer)return;
+    if(this.shown===record&&this.tipSize===this.viewSize&&Math.hypot(this.tipX-x,this.tipY-y)<12)return;
+    this.tipX=x;this.tipY=y;
     if(this.shown!==record||this.tipSize!==this.viewSize){
       this.tipSize=this.viewSize;
       box.classList.remove('rg-short','rg-hint');
@@ -1173,6 +1831,8 @@ class NativeResearch {
       box.replaceChildren();this.describe(box,record);
       rgEl(box,'div','rg-more','在「找节点」中查看详情');
       this.shown=record;box.hidden=false;
+      if(!this.reduced()&&!this.solid.matches&&!this.host.ownerDocument.body.classList.contains('atlas-simple'))
+        box.animate?.([{opacity:.42,transform:'translateY(5px) scale(.97)'},{opacity:1,transform:'none'}],{duration:180,easing:'ease-out'});
     }
     const panel=this.panel();
     const leftRoom=panel?panel.x-22:w-16;
@@ -1250,7 +1910,7 @@ class NativeResearch {
   clearMarks(){
     if(!this.glass)return;
     this.glass.width=1;this.legend.replaceChildren();this.legend.hidden=this.s.mode==='raw';
-    this.tip.hidden=true;this.shown=null;this.signature='';
+    this.hidePreview();this.signature='';
   }
   wake(){
     this.end=Date.now()+3200;
@@ -1316,7 +1976,7 @@ class NativeResearch {
       ctx.save();ctx.translate(x,y);ctx.strokeStyle=this.color(o);
       // A static, bounded yellow halo is decorative. The check and route
       // silhouette remain intact even when transparency is disabled.
-      if(lit&&!this.solid.matches){
+      if(lit&&!this.solid.matches&&!this.host.ownerDocument.body.classList.contains('atlas-simple')){
         const start=r0+1, stop=start+Math.min(17,Math.max(10,r0*1.45));
         const glow=ctx.createRadialGradient(0,0,start,0,0,stop);
         const tint=dark?'255,218,98':'255,187,18';
@@ -1356,7 +2016,7 @@ class NativeResearch {
     this.preview(item,anchor?.x,anchor?.y,w,h,points);
   }
   dispose(){
-    this.gone=true;
+    this.gone=true;this.win.clearTimeout(this.gestureEnd);this.unhookClick();if(this.tip)this.hidePreview();
     if(this.frame)this.win.cancelAnimationFrame(this.frame);
     this.win.clearTimeout(this.reflowTask);this.win.clearTimeout(this.fitLater);this.stop?.abort();this.resize?.disconnect();
     if(this.r.setData===this.wrap){
@@ -1370,6 +2030,32 @@ class NativeResearch {
 
 module.exports=class ResearchAtlas extends Plugin {
   onload() {
+    this.documents=new Set();
+    const apply=(doc)=>{
+      this.documents.add(doc);
+      doc.body.classList.toggle('atlas-simple',!!this.preferences?.simple);
+    };
+    apply(document);
+    const workspace=this.app.workspace;
+    this.registerEvent(workspace.on('window-open',(_,win)=>apply(win.document)));
+    this.registerEvent(workspace.on('window-close',(_,win)=>this.documents.delete(win.document)));
+    const refreshDesign=()=>{
+      if(this.stopped)return;
+      for(const leaf of workspace.getLeavesOfType('markdown').concat(workspace.getLeavesOfType('graph'))){
+        const doc=leaf.view?.containerEl?.ownerDocument;if(doc)apply(doc);
+      }
+      for(const doc of this.documents)apply(doc);
+      for(const graph of this.adapters?.values()||[]){graph.signature='';graph.wake();}
+    };
+    this.settingsReady=this.loadData().then(data=>{this.preferences=data||{};refreshDesign();})
+      .catch(()=>{this.preferences={};});
+    this.addCommand({id:'toggle-simple',name:'切换简化外观',callback:async()=>{
+      await this.settingsReady;
+      this.preferences.simple=!this.preferences.simple;refreshDesign();
+      try{await this.saveData(this.preferences);}
+      catch{new Notice('外观已切换，本次设置未能保存。');return;}
+      new Notice(this.preferences.simple?'已启用简化外观':'已恢复玻璃外观');
+    }});
     installResearchList(this);
     this.adapters=new Map();this.lastPaper='';
     this.addRibbonIcon('orbit','研究文献清单',()=>this.openList(''));
@@ -1421,7 +2107,7 @@ module.exports=class ResearchAtlas extends Plugin {
     for(const event of ['changed','resolved','deleted'])this.registerEvent(this.app.metadataCache.on(event,refresh));
     for(const event of ['rename','delete','create'])this.registerEvent(this.app.vault.on(event,refresh));
     this.registerEvent(ws.on('css-change',refresh));
-    ws.onLayoutReady(()=>{sync();later();});
+    ws.onLayoutReady(()=>{refreshDesign();sync();later();});
   }
   warn(msg){if(!this.warned){this.warned=true;new Notice(msg);}}
   async openResearch(params={}) {
@@ -1444,6 +2130,9 @@ module.exports=class ResearchAtlas extends Plugin {
   }
   onunload(){
     this.stopped=true;
+    atlasCleanup(this);
+    for(const doc of this.documents||[])doc.body.classList.remove('atlas-simple');
+    this.documents?.clear();
     clearTimeout(this.syncTimer);clearTimeout(this.redrawTimer);
     for (const a of this.adapters?.values()||[])a.dispose();
     this.adapters?.clear();
